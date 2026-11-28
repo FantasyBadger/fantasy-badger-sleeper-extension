@@ -7,6 +7,15 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.11.28', when: 'November 28, 2026', title: 'Standings, in four views',
+        items: [
+            'League › Standings has four views: <b>Playoffs</b>, <b>Record</b>, <b>Points</b> and <b>Managers</b>.',
+            '<b>Record</b> now also shows what Luck did: the wins your scoring earned against the wins you have, how well the opponents you drew scored, and your unluckiest week.',
+            '<b>Points</b> switches between the scoring <b>Table</b> and the week-by-week points <b>Race</b>.',
+            'The dot at the end of a win probability line stays round on a wide window.',
+        ],
+    },
+    {
         v: '2026.11.25', when: 'November 25, 2026', title: 'Magic numbers, and who has clinched or is out',
         items: [
             '<b>Playoffs</b> in League › Standings has a <b>Magic #</b> column: how many more wins put each team in, whatever else happens. It says <b>clinched</b> once a team is in, <b>needs help</b> when winning out is not enough on its own, and <b>eliminated</b> when no seat is left. Your own number is on your standings line.',

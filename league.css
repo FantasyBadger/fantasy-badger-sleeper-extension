@@ -893,8 +893,9 @@
 /* a final's label sits ON its tail's end, on the card's own colour, so no line runs through the digits */
 .bl .ptlab { position: absolute; right: 0; transform: translateY(-50%); font: 600 8.5px var(--mono); line-height: 1; padding: 2px 0 2px 4px; background: var(--card); pointer-events: none; }
 .bl .ptlab.a { color: var(--teal); } .bl .ptlab.b { color: var(--blue); }
-.bl .ptdot { stroke: var(--card); stroke-width: 2; } .bl .ptdot.a { fill: var(--teal); } .bl .ptdot.b { fill: var(--blue); }
-.bl .ptring { fill: none; stroke-width: 1.5; opacity: 0.8; } .bl .ptring.a { stroke: var(--teal); } .bl .ptring.b { stroke: var(--blue); }
+.bl .ptdot, .bl .wpdot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid var(--card); background: var(--teal); pointer-events: none; }   /* HTML over the stretched chart, so round at any width; the hover dot's size (.wphdot) */
+.bl .ptdot.b, .bl .wpdot.b { background: var(--blue); }
+.bl .ptring { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; border: 1.5px solid var(--teal); opacity: 0.8; pointer-events: none; } .bl .ptring.b { border-color: var(--blue); }
 .bl .avatar.xs { width: 17px; height: 17px; font-size: 6.5px; flex: none; }
 .bl .wpsvg { display: block; width: 100%; }
 .bl .wpmid { stroke: #3b475e; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
@@ -902,7 +903,6 @@
    (favouring the top row), blue below — a hard split, painted by #wpstroke */
 .bl .wpline { fill: none; stroke: url(#wpstroke); stroke-width: 1.8; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .bl .wpfill { fill: url(#wpgrad); }
-.bl .wpdot { fill: var(--teal); stroke: var(--card); stroke-width: 2; } .bl .wpdot.b { fill: var(--blue); }
 /* the week's windows on the x-axis, both lenses: played panes recede, the
    live one is lit, hairlines between, and a foot strip in the rail's voice */
 .bl .wpane { stroke: none; } .bl .wpane.played { fill: #000; opacity: 0.16; } .bl .wpane.live { fill: var(--teal); opacity: 0.045; }

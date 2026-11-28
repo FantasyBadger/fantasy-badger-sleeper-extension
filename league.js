@@ -4279,7 +4279,7 @@ function wpChart(A, a, B, b, ptsOpts) {
     // The x-axis is game time: the trace reaches only as far as the matchup
     // has been PLAYED, the dot riding the frontier — far left before kickoff,
     // midway with half the football gone, the full span once it's final.
-    const { svg, mk, box, xmap } = chartFrame(A, a, B, b, W, H, PAD, 'wpsvg');
+    const { svg, mk, box, xmap, dot } = chartFrame(A, a, B, b, W, H, PAD, 'wpsvg');
     const span = xmap(muTimeFrac(A, a, B, b)), xs = sampleXs(series.length, span, xmap);
     const yOf = (v) => (PAD + (1 - v) * (H - 2 * PAD)).toFixed(1);
     const pts = (series.length ? series.map((v, i) => `${xs[i]},${yOf(v)}`) : [`0,${yOf(w)}`]).concat([`${span.toFixed(1)},${yOf(w)}`]);
@@ -4301,7 +4301,7 @@ function wpChart(A, a, B, b, ptsOpts) {
         svg.appendChild(mk('path', { d: `M0,${mid} L${pts.join(' L')} L${span.toFixed(1)},${mid} Z`, class: 'wpfill' }));
         svg.appendChild(mk('path', { d: `M${pts.join(' L')}`, class: 'wpline', stroke: 'url(#wpstroke)' }));
     }
-    svg.appendChild(mk('circle', { cx: Math.max(3.6, Math.min(W - 3, span)).toFixed(1), cy: yOf(w), r: 3.6, class: `wpdot ${w >= 0.5 ? 'a' : 'b'}` }));
+    dot(Math.max(3.6, Math.min(W - 3, span)), yOf(w), `wpdot ${w >= 0.5 ? 'a' : 'b'}`);
     // each play on the line: x by the football consumed when it ran, y read off the drawn line itself
     const L = S.ledger && S.ledger[S.week], line = pts.map((p) => p.split(',').map(Number));
     const lineY = (x) => { for (let i = 1; i < line.length; i++) if (line[i][0] >= x) { const [x0, y0] = line[i - 1], [x1, y1] = line[i]; return x1 > x0 ? y0 + (y1 - y0) * (x - x0) / (x1 - x0) : y1; } return line[line.length - 1][1]; };
@@ -4360,7 +4360,11 @@ function chartFrame(A, a, B, b, W, H, PAD, cls) {
     // the chart stretches to the card (preserveAspectRatio none), so any
     // labels are HTML laid over it rather than svg text that would stretch too
     const box = h('div', { class: 'ptbox' }, svg, foot);
-    return { svg, mk, box, xmap };
+    // and so are its dots and rings: a circle drawn in the svg stretches with it into an oval (the user, 2026-11-28:
+    // "why is the dot representing the current win prob looking so oblong?"). Placed in the chart's own units, x as
+    // a share of the width so it rides a resize, y in px (the svg is H px tall), like the hover dot (.wphdot).
+    const dot = (cx, cy, cls) => box.append(h('i', { class: cls, 'aria-hidden': 'true', style: `left:${(+cx / W * 100).toFixed(3)}%;top:${(+cy).toFixed(1)}px` }));
+    return { svg, mk, box, xmap, dot };
 }
 // ── hovering the curve ───────────────────────────────────────────────────────
 // Point at the chart (or focus it and use ← →) and a guide line snaps to the
@@ -4518,7 +4522,7 @@ function endLabels(ys, vals, H) {
 // they are close, never on a line (the user, 2026-11-15: "sloppy").
 function ptsChart(A, a, B, b, o, W, H, PAD) {
     const L = S.ledger && S.ledger[S.week], ph = (L && L.phist) || [];
-    const { svg, mk, box, xmap } = chartFrame(A, a, B, b, W, H, PAD, 'wpsvg pts');
+    const { svg, mk, box, xmap, dot } = chartFrame(A, a, B, b, W, H, PAD, 'wpsvg pts');
     const span = xmap(muTimeFrac(A, a, B, b)), xs = sampleXs(ph.length, span, xmap);
     const cur = o.started ? [o.sA || 0, o.sB || 0] : [0, 0], fin = [o.fA || 0, o.fB || 0];
     const pace = [preProj(A, a), preProj(B, b)].map((pre, i) => pre - (fin[i] - cur[i]));   // pregame projection − what is still to play
@@ -4539,9 +4543,9 @@ function ptsChart(A, a, B, b, o, W, H, PAD) {
             svg.appendChild(mk('path', { d: `M${span.toFixed(1)},${y(cur[i])} L${W},${y(fin[i])}`, class: `pttail ${k}` }));
             // pregame the rows already print the projections these tails climb to
             if (o.started) box.appendChild(h('span', { class: `ptlab ${k}`, style: `top:${labY[i].toFixed(1)}px`, title: 'Projected final' }, fmtS(fin[i])));
-            if (o.started && ringClear(i)) svg.appendChild(mk('circle', { cx: Math.max(3.6, Math.min(W - 3, span)).toFixed(1), cy: ringY[i].toFixed(1), r: 3.4, class: `ptring ${k}` }));
+            if (o.started && ringClear(i)) dot(Math.max(3.6, Math.min(W - 3, span)), ringY[i], `ptring ${k}`);
         }
-        svg.appendChild(mk('circle', { cx: Math.max(3.6, Math.min(W - 3, span)).toFixed(1), cy: y(cur[i]), r: 3.6, class: `ptdot ${k}` }));
+        dot(Math.max(3.6, Math.min(W - 3, span)), y(cur[i]), `ptdot ${k}`);
     });
     if (L && ph.length) wpHover(box, svg, W, H, L.events.slice().reverse().filter((e) => e.x != null).map((e) => ({ cx: Math.min(span, xmap(e.x)), e, ys: [[+y(e.sa), 'a'], [+y(e.sb), 'b']] })),
         'pts', `${S.week}:${A && A.roster_id}:${B && B.roster_id}:pts`, L.settled, A, B);
@@ -4552,7 +4556,7 @@ function ptsChart(A, a, B, b, o, W, H, PAD) {
 // to the right edge, where the projection stands now.
 function projChart(A, a, B, b, o, W, H, PAD) {
     const L = S.ledger && S.ledger[S.week], evs = L ? L.events.filter((e) => e.x != null && e.ta != null).reverse() : [];
-    const { svg, mk, box, xmap } = chartFrame(A, a, B, b, W, H, PAD, 'wpsvg pts');
+    const { svg, mk, box, xmap, dot } = chartFrame(A, a, B, b, W, H, PAD, 'wpsvg pts');
     const span = xmap(muTimeFrac(A, a, B, b)), start = [preProj(A, a), preProj(B, b)], fin = [o.fA || 0, o.fB || 0];
     const vals = evs.flatMap((e) => [e.ta, e.tb]).concat(start, fin), lo0 = Math.min(...vals), hi0 = Math.max(...vals), pad = Math.max(2, (hi0 - lo0) * 0.15);
     const lo = lo0 - pad, hi = hi0 + pad, y = (v) => (PAD + (1 - (v - lo) / (hi - lo)) * (H - 2 * PAD)).toFixed(1), cx = Math.max(3.6, Math.min(W - 3, span)).toFixed(1);
@@ -4565,7 +4569,7 @@ function projChart(A, a, B, b, o, W, H, PAD) {
         svg.appendChild(mk('path', { d, class: `ptline ${k}` }));
         if (!o.done) svg.appendChild(mk('path', { d: `M${span.toFixed(1)},${y(fin[i])} L${W},${y(fin[i])}`, class: `pttail ${k}` }));
         // no label at the line's end: the rows above and below the chart print these same two finals
-        svg.appendChild(mk('circle', { cx, cy: y(fin[i]), r: 3.6, class: `ptdot ${k}` }));
+        dot(cx, y(fin[i]), `ptdot ${k}`);
     });
     if (L && evs.length) wpHover(box, svg, W, H, evs.map((e) => ({ cx: Math.min(span, xmap(e.x)), e, ys: [[+y(e.ta), 'a'], [+y(e.tb), 'b']] })),
         'proj', `${S.week}:${A && A.roster_id}:${B && B.roster_id}:proj`, L.settled, A, B);
@@ -10243,16 +10247,17 @@ const yesNo = (b) => b ? 'yes' : 'no';
 //
 // Twenty metrics do not fit across a table, and a table you scroll sideways is
 // a table nobody reads: Seed, team and W–L are pinned, and a lens swaps the
-// rest. Four settled weeks before the luck and manager lenses will show — a
+// rest. Four settled weeks before the managers view and the scoring table will show — a
 // confident wrong number is worse than an absent one.
+// Four views (the user, 2026-11-28, picked D): Record took Luck's three columns it did not already have, Points holds
+// the scoring table and the points race behind Table | Race, and Manager skill is Managers. Playoffs leads.
 const SHEET_LENSES = [
-    ['record', 'Record', 'the schedule, added and removed'],
-    ['scoring', 'Scoring', 'what the roster actually does'],
-    ['race', 'Points race', 'every team’s points for, week by week'],
-    ['manager', 'Manager skill', 'decisions, priced'],
-    ['luck', 'Luck', 'what you earned against what you got'],
     ['ahead', 'Playoffs', 'each team’s chances: seeds, the odds, and what this week is worth'],
+    ['record', 'Record', 'the record, the schedule, and the luck in it'],
+    ['points', 'Points', 'how each team scores, and the race for points, week by week'],
+    ['manager', 'Managers', 'decisions, priced'],
 ];
+const POINTS_AS = [['table', 'Table', 'Each team’s scoring: the mean week, the spread, floor to ceiling, the season and its form'], ['race', 'Race', 'Every team’s points for, week by week: behind first, place in points, or against the league average']];
 // Overall, or the same rows under their divisions. Per viewer, like the other choices on this page.
 function sheetGroup() {
     if (((S.league && S.league.settings) || {}).divisions < 2 || !((S.league && S.league.settings) || {}).divisions) return 'overall';
@@ -10427,7 +10432,8 @@ function elSeedbar(t, seats) {
     let shown = 0;
     for (let i = 1; i <= seats; i++) {
         const p = (o.seed && o.seed[String(i)]) || 0; shown += p;
-        if (p > 0.004) bar.append(h('i', { style: `width:${(p * 100).toFixed(2)}%;background:${SEED_INK[i - 1] || SEED_INK[SEED_INK.length - 1]}`, title: `seed ${i}: ${Math.round(p * 100)}%` }));
+        let ink = SEED_INK[i - 1] || SEED_INK[SEED_INK.length - 1], lab = `seed ${i}`;
+        if (p > 0.004) bar.append(h('i', { style: `width:${(p * 100).toFixed(2)}%;background:${ink}`, title: `${lab}: ${Math.round(p * 100)}%` }));
     }
     const out = Math.max(0, 1 - shown);
     if (out > 0.004) bar.append(h('i', { style: `width:${(out * 100).toFixed(2)}%;background:#232b3a`, title: `misses: ${Math.round(out * 100)}%` }));
@@ -10484,8 +10490,12 @@ function lgStandingsTab() {
     const nDiv = (S.league.settings || {}).divisions || 0, byDiv = sheetGroup() === 'division';
 
     let lens = S.ui.sheetLens || 'record';
-    const blocked = (k) => (k === 'luck' && SH.thin.luck) || (k === 'manager' && SH.thin.manager) || (k === 'scoring' && SH.thin.shape);
+    if (!SHEET_LENSES.some((x) => x[0] === lens)) lens = 'record';
+    const blocked = (k) => k === 'manager' && SH.thin.manager;
     if (blocked(lens)) lens = 'record';
+    // Points: the scoring table, or the race; before four settled weeks only the race, which needs none
+    const tableOff = !!SH.thin.shape, pointsAs = lens === 'points' && (S.ui.pointsAs === 'race' || tableOff) ? 'race' : 'table';
+    const chart = lens === 'points' && pointsAs === 'race';
     if (lens === 'ahead' && live) poProjRun();   // as projected, its own season, played from the week after
     else if (lens === 'ahead') poRun();   // the Playoffs view needs the odds; nothing else on this tab asks for them
     // Who each team has had to beat: every week the league's scores are ranked, 1 for the
@@ -10507,11 +10517,11 @@ function lgStandingsTab() {
     const pc = (x, d) => `${(x * 100).toFixed(d == null ? 0 : d)}%`;
     const sg = (x, d) => { const t = x.toFixed(d == null ? 1 : d); return Number(t) === 0 ? t.replace('-', '') : `${x > 0 ? '+' : ''}${t}`; };   // a value that rounds to zero is 0, not "-0"
     // The controls sit the way the Players tab's do: labelled groups in one row. Lens is how the
-    // table is arranged (overall, or by division); View is which columns it shows. The points race
-    // is a chart, not a table, so it has no Lens.
+    // table is arranged (overall, or by division); View is which columns it shows; on Points, As is
+    // the table or the race. The race is a chart, not a table, so it has no Lens.
     const grp = (label, ...kids) => h('div', { class: 'fgroup' }, h('span', { class: 'flab' }, label), ...kids);
     const viewRow = () => h('div', { class: 'filters fbrow lgview' },
-        nDiv >= 2 && lens !== 'race' ? grp('Lens', h('div', { class: 'tabs' }, ...[['overall', 'Overall', 'Every team in one table, the playoff seats first'], ['division', 'By division', 'The same teams under their divisions']].map(([k, label, tip]) =>
+        nDiv >= 2 && !chart ? grp('Lens', h('div', { class: 'tabs' }, ...[['overall', 'Overall', 'Every team in one table, the playoff seats first'], ['division', 'By division', 'The same teams under their divisions']].map(([k, label, tip]) =>
             h('span', { class: (byDiv ? 'division' : 'overall') === k ? 'on' : '', title: tip, onclick: () => setSheetGroup(k) }, label)))) : null,
         grp('View', h('div', { class: 'tabs' }, ...SHEET_LENSES.map(([k, label, note]) => h('span', {
             class: `${k === lens ? 'on' : ''} ${blocked(k) ? 'off' : ''}`,
@@ -10519,21 +10529,33 @@ function lgStandingsTab() {
             title: blocked(k) ? 'Needs four settled weeks — three is noise, not a season' : note,
             onclick: () => { if (blocked(k)) return; S.ui.sheetLens = k; render(); },
         }, label)))),
+        lens === 'points' ? grp('As', h('div', { class: 'tabs' }, ...POINTS_AS.map(([k, label, tip]) => h('span', {
+            class: `${k === pointsAs ? 'on' : ''} ${k === 'table' && tableOff ? 'off' : ''}`,
+            title: k === 'table' && tableOff ? 'Needs four settled weeks — three is noise, not a season' : tip,
+            onclick: () => { if (k === 'table' && tableOff) return; S.ui.pointsAs = k; render(); },
+        }, label)))) : null,
         liveSwitch('sheetlive'),
         h('span', { class: 'dim', style: 'font-size:11.5px;margin-left:auto' }, (SHEET_LENSES.find(x => x[0] === lens) || [])[2] || ''));
-    if (lens === 'race') return h('div', null, viewRow(), raceView(live));
+    if (chart) return h('div', null, viewRow(), raceView(live));
     const clinch = lens === 'ahead' ? clinchNumbers(live ? poProjPoints() : null) : null;   // the strict magic numbers, for the Playoffs view; as projected, from the week after
     const marks = raceMarks(live);   // and their letters beside the seed, on every view
+
     const LENS = {
         record: {
-            head: [['PF'], ['PA'], ['All-play', 'Your record against every team every week — the schedule removed'], ['Luck', 'Wins minus what all-play expected of you'], ['Sched pts', 'Points faced against the league average'], ['1-score', 'Record in games decided by under 10'], ['Highs', 'Weeks you were the league top scorer']],
+            head: [['PF'], ['PA'], ['All-play', 'Your record against every team every week — the schedule removed'], ['Expected → actual', 'All-play expected wins, then what you actually won'],
+                ['Luck', 'Wins minus what all-play expected of you'], ['Sched pts', 'Points faced against the league average'],
+                ['Opp rank', `The average weekly scoring rank of the opponents you have met, out of ${nTeams}: 1 would be the week’s top scorer every week, ${nTeams} the lowest`],
+                ['1-score', 'Record in games decided by under 10'], ['Highs', 'Weeks you were the league top scorer'], ['Unluckiest week', 'Your highest-scoring loss']],
             row: t => [[m(fmt1(t.pointsFor)), live && wk[t.rosterId] ? h('span', { class: 'lvsub' }, `+${fmt1(wkPts(t.rosterId))} ${liveWeekProjects() ? 'proj' : 'live'}`) : null],   // the figure the total beside it added
                 [m(fmt1(t.pointsAgainst), 'dim'), live && wkOpp(t.rosterId) ? h('span', { class: 'lvsub' }, `+${fmt1(countedPoints(wkOpp(t.rosterId)))}`) : null],
-                m(`${Math.round(t.allPlayW)}–${Math.round(t.allPlayL)}`),
+                h('span', { class: 'mono', title: `${pc(t.allPlayPct)} of every possible matchup won` }, `${Math.round(t.allPlayW)}–${Math.round(t.allPlayL)}`),
+                svDumb(t),
                 m(sg(t.luck), t.luck > 0.5 ? 'green' : t.luck < -0.5 ? 'amber' : 'dim'),
                 m(sg(t.schedulePoints, 0), t.schedulePoints > 60 ? 'amber' : t.schedulePoints < -60 ? 'green' : 'dim'),
+                (() => { const or = oppRankOf(t.rosterId); return m(or == null ? '—' : or.toFixed(1), or == null ? 'dim' : or <= nTeams * 0.38 ? 'amber' : or >= nTeams * 0.62 ? 'green' : 'dim'); })(),
                 m(`${t.oneScoreW}–${t.oneScoreL}`, t.oneScoreL > t.oneScoreW ? 'red' : t.oneScoreW > t.oneScoreL ? 'green' : 'dim'),
-                m(t.weeklyHighs || '—', t.weeklyHighs >= 3 ? 'teal' : t.weeklyHighs ? '' : 'dim')],
+                m(t.weeklyHighs || '—', t.weeklyHighs >= 3 ? 'teal' : t.weeklyHighs ? '' : 'dim'),
+                t.unluckiest ? h('span', { class: 'dim', style: 'font-size:11.5px' }, `wk${t.unluckiest.week} · ${fmt1(t.unluckiest.points)} vs ${fmt1(t.unluckiest.oppPoints)}`) : h('span', { class: 'dim' }, '—')],
         },
         scoring: {
             head: [['Mean'], ['σ', 'How far a typical week sits from your average — metronome or boom-bust'], ['Floor → ceiling', 'The 15th and 85th percentile week; the dot is the mean'], ['Season', 'Every week — teal won, red lost, dashed line is the league average week'], ['Form', 'Week by week, first to last']],
@@ -10550,16 +10572,6 @@ function lgStandingsTab() {
                 m(t.failedBids, t.failedBids >= 20 ? 'amber' : 'dim'),
                 m(t.waiverRoi == null ? '—' : `$${t.waiverRoi.toFixed(2)}`, 'dim')],
         },
-        luck: {
-            head: [['Expected → actual', 'All-play expected wins, then what you actually won'], ['Luck'], ['All-play %'],
-                ['Opp rank', `The average weekly scoring rank of the opponents you have met, out of ${nTeams}: 1 would be the week’s top scorer every week, ${nTeams} the lowest`],
-                ['1-score'], ['Unluckiest week', 'Your highest-scoring loss']],
-            row: t => { const or = oppRankOf(t.rosterId); return [svDumb(t), m(sg(t.luck), t.luck > 0.5 ? 'green' : t.luck < -0.5 ? 'amber' : 'dim'),
-                m(pc(t.allPlayPct)),
-                m(or == null ? '—' : or.toFixed(1), or == null ? 'dim' : or <= nTeams * 0.38 ? 'amber' : or >= nTeams * 0.62 ? 'green' : 'dim'),
-                m(`${t.oneScoreW}–${t.oneScoreL}`, t.oneScoreL > t.oneScoreW ? 'red' : 'dim'),
-                t.unluckiest ? h('span', { class: 'dim', style: 'font-size:11.5px' }, `wk${t.unluckiest.week} · ${fmt1(t.unluckiest.points)} vs ${fmt1(t.unluckiest.oppPoints)}`) : h('span', { class: 'dim' }, '—')]; },
-        },
         ahead: {
             head: [[`Seed 1–${seats} · miss`, 'The whole distribution, not the one number we usually draw out of it'], ['Playoff %'], ['Bye %'], ['Magic #', 'Wins of its own that put a team in, whatever else happens: every tie broken against it, and a seat decided by points never counted on. Point at a number for more.'], ['If W → if L', `Your playoff odds if you win ${live ? `week ${S.curWeek + 1}` : 'this week'}, against if you lose`], ['Leverage', `How much ${live ? `week ${S.curWeek + 1}` : 'this Sunday'} is worth`], ['SOS left', 'Mean all-play % of the opponents you have left']],
             row: t => {
@@ -10574,7 +10586,7 @@ function lgStandingsTab() {
             },
         },
     };
-    const L = LENS[lens];
+    const L = LENS[lens === 'points' ? 'scoring' : lens];
     const tbl = h('table', { class: 'shtbl' },
         h('tr', null, h('th', { class: 'l' }, 'Team'), h('th', { class: 'c' }, 'W–L'),
             ...L.head.map(([c, tip]) => h('th', { title: tip || null }, c))),
@@ -10598,7 +10610,8 @@ function lgStandingsTab() {
                     h('td', { class: 'c mono' }, `${t.wins}–${t.losses}${t.ties ? '–' + t.ties : ''}`, live && wkRes(t.rosterId) ? h('span', { class: `lvres res-${wkRes(t.rosterId).toLowerCase()}`, title: `Week ${S.curWeek} ${liveWord()}: ${fmtS(wkPts(t.rosterId))}–${fmtS(wkOpp(t.rosterId) ? countedPoints(wkOpp(t.rosterId)) : null)}` }, h('i'), wkRes(t.rosterId)) : null),
                     ...L.row(t).map(c => h('td', null, c)));
             };
-            if (!byDiv) return rows.map((t, i) => rowEl(t, i === seats - 1));
+            const tail = [];
+            if (!byDiv) return rows.map((t, i) => rowEl(t, i === seats - 1)).concat(tail);
             // by division: the same rows under their division's name, in the same order; the seed numbers still say who is in
             const meta = S.league.metadata || {}, out = [], divOf = (t) => ((rosterById(t.rosterId) || {}).settings || {}).division || 0;
             for (let d = 1; d <= nDiv; d++) {
@@ -10606,7 +10619,7 @@ function lgStandingsTab() {
                 out.push(h('tr', { class: 'secrow' }, h('td', { colspan: 2 + L.head.length }, h('b', null, meta[`division_${d}`] || `Division ${d}`))));
                 for (const t of mineD) out.push(rowEl(t, false));
             }
-            return out;
+            return out.concat(tail);
         })());
 
     return h('div', null,
@@ -10616,7 +10629,7 @@ function lgStandingsTab() {
         h('div', { class: 'cap', style: 'margin-top:8px' },
             `Weeks 1–${SH.weeks[SH.weeks.length - 1]}${live ? `, week ${S.curWeek} ${liveWord()}` : ''} · ${byDiv ? `a teal number is one of the ${seats} playoff seats` : 'the dashed line is the playoff cut'} · click a team to open it.`,
             marks ? h('span', { class: 'shkey' }, ' ', raceKey(marks), '.') : null,
-            SH.thin.luck ? ' Luck and Manager need four settled weeks.' : '',
+            SH.thin.manager || tableOff ? ' Managers and the Points table need four settled weeks.' : '',
             seeds && seedingNote() ? ` ${seedingNote()}` : '',
             lens === 'ahead' && !Object.keys((sheetInput() || {}).odds || {}).length ? ' The odds are still being worked out; this view fills in when they land.' : ''));
 }
@@ -10633,6 +10646,12 @@ function lgStandingsTab() {
 // projections (projWeekTotal, the playoff odds' own numbers), each game going to
 // the side projected higher, so the seats there are projected too.
 const RACE_SHOW = [['gap', 'Behind first', 'How far each team is behind the most points that week'], ['rank', 'Place', 'Where each team stood in points after each week'], ['avg', 'Vs average', 'Points for minus the average team’s, after each week']];
+// A team's points in week w as the season views count them: a week that is final as Sleeper scored it, the week in
+// progress at its projected final (countedPoints), a later week at its best lineup's projection (projWeekTotal).
+function seasonPtsAt(R, w) {
+    const cur = S.curWeek, m = (S.matchups[w] || []).find((x) => x.roster_id === R.roster_id);
+    return w <= Math.min(cur - 1, regSeasonEnd()) ? ((m || {}).points || 0) : w === cur ? (m ? countedPoints(m) : 0) : projWeekTotal(R, w);
+}
 function raceEnsure() {
     // the rest of the season's matchups and projections, loaded as the playoff odds load them: one
     // request at a time, and while they are still arriving a retry from a timer, never a render loop
@@ -10652,7 +10671,7 @@ function raceView(live) {
     const N = thru === 'end' && ready ? end : open && live ? cur : lastFinal;
     const seeds = currentSeeds(open && (live || thru === 'end'), thru === 'end' && ready ? end : null);
     const mOf = (rid, w) => (S.matchups[w] || []).find((m) => m.roster_id === rid);
-    const ptsAt = (R, w) => w <= lastFinal ? ((mOf(R.roster_id, w) || {}).points || 0) : w === cur ? (mOf(R.roster_id, w) ? countedPoints(mOf(R.roster_id, w)) : 0) : projWeekTotal(R, w);
+    const ptsAt = seasonPtsAt;
     const all = S.rosters.map((R) => { const c = []; let t = 0; for (let w = 1; w <= N; w++) { t += ptsAt(R, w); c.push(t); } return { R, rid: R.roster_id, c }; });
     let raceOn = false, racers = all;
 
