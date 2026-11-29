@@ -2085,7 +2085,20 @@ function magicBit(V, cap) {
 }
 // The Playoffs view's cell: a number, clinched, needs help or eliminated, each with its reason on hover. ("out" was
 // the word until 2026-11-24; OUT is Sleeper's injury tag.)
-function magicCell(c, sim, name, rid, live) {
+// A team placed by a tie on record (tieBreaks) gets it under the number, each line named in words (the user,
+// 2026-11-29, picked T1a: "better clarify magic number vs tiebreaker"): "magic 1" over "tiebreak Lovelace title −75.6",
+// the tie with the most riding on it; every tie it is in on hover.
+function magicCell(c, sim, name, rid, live, ties) {
+    const base = magicState(c, sim, name, rid, live);
+    if (!ties || !ties.length || (c && (c.out))) return base;
+    const d = ties[0], end = regSeasonEnd(), sgn = (g) => `${g > 0.05 ? '+' : g < -0.05 ? '−' : ''}${fmt1(Math.abs(g))}`;
+    const words = ties.map((x) => `${x.ahead ? 'ahead of' : 'behind'} ${teamName(rosterById(x.other))} for ${x.what}, ${x.gap != null ? `by ${fmt1(Math.abs(x.gap))} points for` : 'on head to head'}${x.gEnd != null ? ` (by week ${end} as projected: ${sgn(x.gEnd)}, if they finish level)` : ''}`).join('; ');
+    const tip = `${base.title ? `${base.title} ` : ''}Tiebreak: level at ${d.rec} on record, ${words}.`; base.removeAttribute('title');
+    return h('span', { class: `tbk ${rid != null && S.myRoster && rid === S.myRoster.roster_id ? 'me' : ''}`, title: tip },
+        c && c.k ? h('span', { class: 'm' }, 'magic', h('b', null, String(c.k))) : base,
+        h('span', { class: 's' }, h('i', null, 'tiebreak'), `${d.spot} `, h('b', null, d.gap != null ? sgn(d.gap) : d.ahead ? 'ahead on h2h' : 'behind on h2h')));
+}
+function magicState(c, sim, name, rid, live) {
     if (!c) return h('span', { class: 'mono dim', title: regSeasonEnd() - Math.max(1, S.curWeek) + 1 > MAGIC_WEEKS ? `Magic numbers start with ${MAGIC_WEEKS} weeks of the regular season left` : 'No magic numbers once the regular season is over' }, '—');
     const likely = sim != null && sim > 0 ? ` The season played out 3,000 times: win ${sim} and it's in 99% of the time.` : '';
     if (c.k === 0) return h('span', { class: 'mono teal', title: `${name} is in the playoffs whatever happens from here` }, 'clinched');
@@ -4645,6 +4658,15 @@ const projWeekTotal = (R, w) => R ? bestLineup(R, w).reduce((t, pid) => t + (pid
 // unplayed game going to the side projected higher (projWeekTotal): the seats
 // as they would stand at that week's end. Each seat carries its record there.
 function currentSeeds(live, through) {
+    const I = seedInputs(live, through); if (!I) return null;
+    const { book, teams, byRid } = I, res = FBCalc.applyRules(book, teams, I.h2h, I.playoffTeams);
+    const out = {};
+    res.seeds.forEach((sd, i) => { const rule = book.seeds[sd.rule] || {}, tm = byRid[sd.rid] || {}; out[sd.rid] = { n: i + 1, bye: i < res.byes, how: rule.take === 'division_winners' ? 'div' : rule.take === 'most_pf' ? 'pts' : 'wc', w: tm.w, l: tm.l, t: tm.t }; });
+    return out;
+}
+// What the seeding works from, as above: the rules, each team's record and points (the weeks counted as currentSeeds
+// counts them), head to head, and the seats. Shared with the tiebreaks so the two never disagree.
+function seedInputs(live, through) {
     if (S.seasonType !== 'regular' || !(S.curWeek > 1) || !S.rosters) return null;
     const book = poDefaultRules();
     const st = S.league.settings || {}, playoffTeams = Math.min(st.playoff_teams || 6, S.rosters.length);
@@ -4671,9 +4693,77 @@ function currentSeeds(live, through) {
     // Input order is the interpreter's last tiebreak, so hand it the table by
     // record then points — a still-tied cluster then lands sensibly.
     teams.sort((a, b) => (b.w - a.w) || (b.pf - a.pf));
-    const res = FBCalc.applyRules(book, teams, (a, b) => [H[key(a, b)] || 0, H[key(b, a)] || 0], playoffTeams);
-    const out = {};
-    res.seeds.forEach((sd, i) => { const rule = book.seeds[sd.rule] || {}, tm = byRid[sd.rid] || {}; out[sd.rid] = { n: i + 1, bye: i < res.byes, how: rule.take === 'division_winners' ? 'div' : rule.take === 'most_pf' ? 'pts' : 'wc', w: tm.w, l: tm.l, t: tm.t }; });
+    return { book, teams, byRid, playoffTeams, h2h: (a, b) => [H[key(a, b)] || 0, H[key(b, a)] || 0] };
+}
+// Where a tie on record settles a spot today, and what breaks it (the user, 2026-11-29: "this part needs to highlight
+// tie breakers too ... (but i still want magic number)"; picked T1a: under the magic number, "tiebreak", the spot and
+// the gap). The league's rules walked as FBCalc.applyRules walks them, on the same records the table counts: a
+// division's title; then each rule's seats, where a tie can decide a seat, a bye, or only the order of seeds. Ties
+// with no seat riding on them are left out. Roster id → that team's ties, the one with the most riding on it first;
+// each measured to the team across the line from it (or, ordering seeds, to the next one up), by points for, or
+// head to head where the rules put that first; and by week's end as projected, if the rest of the season has loaded.
+function tieBreaks(live) {
+    const I = seedInputs(live); if (!I) return null;
+    const { book, teams, h2h, playoffTeams } = I, out = new Map();
+    // the interpreter's own ordering, asked for through applyRules (its sorter is not exported on its own): one rule
+    // taking every team, in the order those keys put them
+    const sort = (list, keys, hh) => { const by = new Map(list.map((t) => [t.rid, t]));
+        return FBCalc.applyRules({ seeds: [{ take: 'best_record', count: list.length, order: keys }] }, list, hh, list.length).seeds.map((x) => by.get(x.rid)); };
+    const wp = (t) => { const g = t.w + t.l + t.t; return g ? (t.w + 0.5 * t.t) / g : 0; }, level = (a, b) => Math.abs(wp(a) - wp(b)) < 1e-9;
+    const meta = S.league.metadata || {}, divName = (d) => meta[`division_${d}`] || `Division ${d}`;
+    const byes = Math.min(Number((book.seeds[0] || {}).byes || 0), playoffTeams), end = regSeasonEnd(), cur = S.curWeek;
+    const proj = S.raceReady === cur && cur < end, endPts = {};
+    if (proj) for (const R of S.rosters) { let s = 0; for (let w = 1; w <= end; w++) s += seasonPtsAt(R, w); endPts[R.roster_id] = s; }
+    // one tie, from each of its teams' sides: `line` is the index in `list` of the first team on the wrong side of the
+    // spot (a title, a bye, a seat); without one the tie only orders seeds, from seed k + 1 down
+    const note = (list, i, j, keys, rank, what, line, k) => {
+        const by = keys[keys.indexOf('win_pct') + 1] || 'pf', g = list.slice(i, j + 1);
+        g.forEach((t, p) => {
+            const at = i + p, o = line != null ? (at < line ? list[line] : list[line - 1]) : (p === 0 ? g[1] : g[p - 1]);
+            const spot = line != null ? what : `seed ${k + (p === 0 ? at : at - 1) + 1}`;
+            if (!out.has(t.rid)) out.set(t.rid, []);
+            out.get(t.rid).push({ rank, spot, what: rank === 0 ? `the ${what}` : spot, by, ahead: line != null ? at < line : p === 0, other: o.rid,
+                gap: by === 'pf' ? t.pf - o.pf : null, gEnd: proj && by === 'pf' ? endPts[t.rid] - endPts[o.rid] : null, rec: `${t.w}–${t.l}${t.t ? '–' + t.t : ''}` });
+        });
+    };
+    // the runs of teams level on record among a rule's seats (n of them, from seed k + 1), and the first team out
+    const runs = (list, n, k, keys, seatWord) => {
+        for (let i = 0; i < Math.min(list.length, n);) {
+            let j = i; while (j + 1 < list.length && level(list[j + 1], list[i])) j++;
+            if (j > i) {
+                const cut = j >= n ? n : null, bye = k + i < byes && k + j >= byes ? byes - k : null;
+                if (cut != null) note(list, i, j, keys, 1, seatWord, cut, k);
+                if (bye != null) note(list, i, j, keys, 2, 'a bye', bye, k);
+                if (cut == null && bye == null) note(list, i, j, keys, 3, null, null, k);
+            }
+            i = j + 1;
+        }
+    };
+    const left = new Set(teams.map((t) => t.rid)); let k = 0;
+    for (const rule of book.seeds) {
+        if (k >= playoffTeams) break;
+        const pool = teams.filter((t) => left.has(t.rid)), n0 = playoffTeams - k; let picked;
+        if (rule.take === 'division_winners') {
+            const wc = !rule.winner || rule.winner === 'sleeper_default' ? ['win_pct', 'pf'] : rule.winner, win = [];
+            const divs = [...new Set(pool.map((t) => t.division || 0))].filter((d) => d > 0).sort((a, b) => a - b);
+            for (const d of divs) {
+                const g = sort(pool.filter((t) => (t.division || 0) === d), wc, h2h); if (!g.length) continue; win.push(g[0]);
+                let j = 0; while (wc[0] === 'win_pct' && j + 1 < g.length && level(g[j + 1], g[0])) j++;
+                if (j > 0) note(g, 0, j, wc, 0, `${divName(d)} title`, 1, 0);
+            }
+            picked = sort(win, rule.order ?? [], h2h).slice(0, n0);
+            if ((rule.order ?? [])[0] === 'win_pct') runs(picked, picked.length, k, rule.order, 'a seat');
+        } else {
+            const chain = rule.take === 'most_pf' ? ((rule.order ?? [])[0] === 'pf' ? rule.order : ['pf'].concat(rule.order ?? [])) : (rule.order ?? []);
+            const sorted = sort(pool, chain, h2h), n = Math.min(rule.count || 0, n0);
+            picked = sorted.slice(0, n);
+            if (chain[0] === 'win_pct') runs(sorted, n, k, chain, rule.take === 'best_record' ? 'a wild card' : 'a seat');
+        }
+        for (const t of picked) left.delete(t.rid);
+        k += picked.length;
+    }
+    for (const v of out.values()) v.sort((a, b) => a.rank - b.rank);
+    if (out.size && cur < end) raceEnsure();   // the rest of the season, for each gap by week's end
     return out;
 }
 // A roster's chance of a seat: the share of the simulated seasons it made it in.
@@ -10539,6 +10629,7 @@ function lgStandingsTab() {
     if (chart) return h('div', null, viewRow(), raceView(live));
     const clinch = lens === 'ahead' ? clinchNumbers(live ? poProjPoints() : null) : null;   // the strict magic numbers, for the Playoffs view; as projected, from the week after
     const marks = raceMarks(live);   // and their letters beside the seed, on every view
+    const ties = lens === 'ahead' ? tieBreaks(live) : null, tieOn = !!(ties && ties.size);   // ties on record that settle a spot, under the magic numbers
 
     const LENS = {
         record: {
@@ -10573,13 +10664,13 @@ function lgStandingsTab() {
                 m(t.waiverRoi == null ? '—' : `$${t.waiverRoi.toFixed(2)}`, 'dim')],
         },
         ahead: {
-            head: [[`Seed 1–${seats} · miss`, 'The whole distribution, not the one number we usually draw out of it'], ['Playoff %'], ['Bye %'], ['Magic #', 'Wins of its own that put a team in, whatever else happens: every tie broken against it, and a seat decided by points never counted on. Point at a number for more.'], ['If W → if L', `Your playoff odds if you win ${live ? `week ${S.curWeek + 1}` : 'this week'}, against if you lose`], ['Leverage', `How much ${live ? `week ${S.curWeek + 1}` : 'this Sunday'} is worth`], ['SOS left', 'Mean all-play % of the opponents you have left']],
+            head: [[`Seed 1–${seats} · miss`, 'The whole distribution, not the one number we usually draw out of it'], ['Playoff %'], ['Bye %'], [tieOn ? 'Magic # \u00b7 tiebreak' : 'Magic #', `Wins of its own that put a team in, whatever else happens: every tie broken against it, and a seat decided by points never counted on. Point at a number for more.${tieOn ? ' Under it, for a team placed by a tie on record: the spot the tie decides and the gap that breaks it.' : ''}`], ['If W → if L', `Your playoff odds if you win ${live ? `week ${S.curWeek + 1}` : 'this week'}, against if you lose`], ['Leverage', `How much ${live ? `week ${S.curWeek + 1}` : 'this Sunday'} is worth`], ['SOS left', 'Mean all-play % of the opponents you have left']],
             row: t => {
                 const o = t.odds, lev = o && o.leverage;
                 return [elSeedbar(t, seats),
                     m(o ? pc(o.in) : '—', o && o.in >= 0.6 ? 'teal' : o && o.in < 0.2 ? 'dim' : ''),
                     m(o && o.bye ? pc(o.bye) : '—', o && o.bye >= 0.3 ? 'teal' : 'dim'),
-                    magicCell(clinch && clinch.get(t.rosterId), o && o.magic, teamName(rosterById(t.rosterId)), t.rosterId, live),
+                    magicCell(clinch && clinch.get(t.rosterId), o && o.magic, teamName(rosterById(t.rosterId)), t.rosterId, live, ties && ties.get(t.rosterId)),
                     m(lev ? `${Math.round(lev.win * 100)} → ${Math.round(lev.lose * 100)}` : '—', 'dim'),
                     m(lev ? `${Math.round((lev.win - lev.lose) * 100)}pp` : '—', lev && (lev.win - lev.lose) >= 0.4 ? 'amber' : 'dim'),
                     m(t.sosRemaining == null ? '—' : pc(t.sosRemaining), t.sosRemaining >= 0.54 ? 'amber' : t.sosRemaining <= 0.48 ? 'green' : 'dim')];
@@ -10629,6 +10720,7 @@ function lgStandingsTab() {
         h('div', { class: 'cap', style: 'margin-top:8px' },
             `Weeks 1–${SH.weeks[SH.weeks.length - 1]}${live ? `, week ${S.curWeek} ${liveWord()}` : ''} · ${byDiv ? `a teal number is one of the ${seats} playoff seats` : 'the dashed line is the playoff cut'} · click a team to open it.`,
             marks ? h('span', { class: 'shkey' }, ' ', raceKey(marks), '.') : null,
+            tieOn ? h('span', { class: 'shkey' }, ` Under a magic number, \u201ctiebreak\u201d: a tie on record, broken by ${[...ties.values()].flat().some((x) => x.by !== 'pf') ? 'points for or head to head' : 'points for'}: the spot it decides, + ahead or \u2212 behind.`) : null,
             SH.thin.manager || tableOff ? ' Managers and the Points table need four settled weeks.' : '',
             seeds && seedingNote() ? ` ${seedingNote()}` : '',
             lens === 'ahead' && !Object.keys((sheetInput() || {}).odds || {}).length ? ' The odds are still being worked out; this view fills in when they land.' : ''));

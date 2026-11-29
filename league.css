@@ -1159,6 +1159,14 @@
 .bl .mgk .w { font-size: 11.5px; }
 .bl .mgk .s { font: 600 11px var(--mono); color: var(--ink-3); }
 .bl .mgk.c-e .w { color: var(--red); }
+/* a tie on record under the magic number, each line named (the user, 2026-11-29: T1a, "magic 1" over "tiebreak …") */
+.bl .tbk { display: inline-grid; justify-items: end; line-height: 1.2; }
+.bl .tbk .m { font: 600 11px var(--sans); color: var(--ink-3); }
+.bl .tbk .m b { font: 700 13px var(--mono); color: var(--ink); margin-left: 4px; }
+.bl .tbk .s { font: 600 11px var(--mono); color: var(--ink-3); white-space: nowrap; }
+.bl .tbk .s i { font: 600 11px var(--sans); font-style: normal; margin-right: 4px; }
+.bl .tbk .s b { font-weight: 700; color: var(--ink); }
+.bl .tbk.me .s b { color: var(--teal); }
 .bl .shnm { font-weight: 700; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* micro-visualisations, at the size they appear in a row */
 .bl .spark, .bl .whisk, .bl .dumb { display: block; margin-left: auto; }

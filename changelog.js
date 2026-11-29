@@ -7,6 +7,13 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.11.29', when: 'November 29, 2026', title: 'Tiebreaks, under the magic number',
+        items: [
+            'In the <b>Playoffs</b> view, a team whose spot comes down to a tie on record says so under its magic number: <b>tiebreak</b>, the spot the tie decides (a division title, a wild card, a bye or a seed) and the points-for gap that breaks it, + ahead or − behind. Point at it for every tie the team is in, and where Sleeper’s projections put that gap by the season’s end.',
+
+        ],
+    },
+    {
         v: '2026.11.28', when: 'November 28, 2026', title: 'Standings, in four views',
         items: [
             'League › Standings has four views: <b>Playoffs</b>, <b>Record</b>, <b>Points</b> and <b>Managers</b>.',
