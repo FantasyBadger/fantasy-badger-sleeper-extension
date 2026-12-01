@@ -375,10 +375,15 @@ async function loadProj(week) {
     S.proj[week] = m;
     projKickSync(week);   // the projection a player carried into his game outlives Sleeper wiping it
 }
-async function loadStats(week) {
-    if (S.stats[week]) return;
+// fresh: re-pull a week already in hand. The lines in hand stay until the new answer lands, and stay if it fails:
+// the live refresh used to blank the week first, and anything drawn in that gap had no box score. A click during
+// Monday night's game redrew Sunday's matchups with every D/ST missing its points- and yards-allowed tiers
+// (2026-11-30: "ledger drift 5.75", PIT 27.50 for 33.25, NYG 12.50 for 9.75).
+async function loadStats(week, fresh) {
+    if (S.stats[week] && !fresh) return;
     const url = `${API2}/stats/nfl/${S.season}/${week}?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE&position[]=K&position[]=DEF&order_by=pts_half_ppr`;
-    const list = await rest(url).catch(() => []);
+    const list = await rest(url).catch(() => (fresh && S.stats[week] ? null : []));
+    if (!list) return;
     const m = {};
     for (const x of list) m[x.player_id] = { pid: String(x.player_id), pts: scoreStats(x.stats), opp: x.opponent, team: x.team, stats: x.stats };   // team: who he played for THAT week (teamAt)
     if (week === S.curWeek) for (const x of list) foldStanding(String(x.player_id), x.player);
@@ -3889,10 +3894,13 @@ function buildLedger(A, a, B, b) {
     // The replay should land on the same totals Sleeper reports. It is exact on
     // offence and kickers; a defence can drift by a fraction where the feed
     // omits a stat. Anything larger than a point means the reconstruction has
-    // gone wrong and the log below it should not be trusted.
+    // gone wrong and the log below it should not be trusted. Without the week's box
+    // score a defence's points- and yards-allowed tiers are not in the replay yet, so
+    // there is nothing to judge until it lands (the ledger is rebuilt then: its key
+    // carries whether the box score was in hand).
     const finals = { a: totalFor(stA), b: totalFor(stB) };
     const truth = { a: (a && a.points) || 0, b: (b && b.points) || 0 };
-    if (truth.a || truth.b) {
+    if ((truth.a || truth.b) && S.stats[S.week]) {
         const drift = Math.max(Math.abs(finals.a - truth.a), Math.abs(finals.b - truth.b));
         if (drift > 1 && !stA.concat(stB).some(pid => pid && pid !== '0' && gameFracLeft(pid) > 0)) {
             console.warn(TAG, `ledger drift ${drift.toFixed(2)} — ours ${finals.a.toFixed(2)}/${finals.b.toFixed(2)} vs ${truth.a.toFixed(2)}/${truth.b.toFixed(2)}`);
@@ -7073,8 +7081,9 @@ function txRow(pid, o) {
         h('img', { class: 'hs', src: headshot(pid), alt: '', loading: 'lazy', onerror: hideBroken }),
         lab,
         h('div', { class: 'txw' }, nameLine(pid, true), o.noOpp ? null : oppLine(pid, txWeek()), o.sub ? h('div', { class: 'txsub', title: [].concat(o.sub).map(x => typeof x === 'string' ? x : (x && x.textContent) || '').join('') }, o.sub) : null),
-        h('span', { class: 'txn1' }, played ? '—' : fmt1(txWk(pid))),
-        h('span', { class: 'txn2' }, txRos(pid) != null ? fmt0(txRos(pid)) : (S.ros ? '—' : '…')),
+        // a row about something other than this week (a past trade) brings its own two numbers
+        h('span', { class: 'txn1' }, o.n1 !== undefined ? o.n1 : played ? '—' : fmt1(txWk(pid))),
+        h('span', { class: 'txn2' }, o.n2 !== undefined ? o.n2 : txRos(pid) != null ? fmt0(txRos(pid)) : (S.ros ? '—' : '…')),
         o.btn ? h('span', { class: 'txbw' }, o.btn) : null);
 }
 // A section head whose last two columns line up with the rows' numbers.
@@ -8469,6 +8478,128 @@ function tbSit(read, rid) {
         h('span', null, `${teamName(rosterById(rid))}${tiSameDiv(rid) ? ', in your division,' : ''} is ${TI_GOAL_WORDS[g]}${hard ? `; this costs them ${tsHardCost(hard)}` : ''}.`));
 }
 
+// ── Trades › History: each trade folds open to what moved, and how it has gone since ──
+// (the user, 2026-11-30: "is there really no way to see the trade details for past trades?!") A row folds open like
+// a waiver run; the newest is open. Each side's GOT list is its players, then each pick as the player the draft used
+// it on, then FAAB. SINCE is what a player has scored in that team's starting lineup from the trade's week on (from
+// week 1 for a player drafted with a pick); RoS is Sleeper's projection for the rest of the season, for the players
+// still on that roster. So far puts the sides' SINCE totals on one scale. All of it is Sleeper's: the week matchups,
+// the draft, and the league's later moves.
+const thDay = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const thFull = (ms) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const thThisSeason = (dp) => String(dp.season) === String(S.league.season);
+const thPicksGot = (t, rid) => (t.draft_picks || []).map(normPick).filter(dp => dp.owner_id === rid && dp.previous_owner_id !== rid).sort((a, b) => a.season - b.season || a.round - b.round);
+// "three picks (1st, 4th, 10th)"; a pick in a later season says its year. (The old label cut the team name inside
+// its parentheses, mid-word.)
+const thPickWords = (dps) => !dps.length ? null : `${dps.length === 1 ? 'a pick' : `${NUMW[dps.length] || dps.length} picks`} (${dps.map(dp => `${thThisSeason(dp) ? '' : dp.season + ' '}${ordinal(dp.round)}`).join(', ')})`;
+// This season's pick, once the draft has used it: who was taken with it, where, and by which roster. A pick is found
+// by its round and its original team's slot: slot_to_roster_id, or draft_order by owner when the draft has no slot map.
+function thPicked(dp) {
+    const meta = S.draftMeta, picks = S.draftPicks;
+    if (!thThisSeason(dp) || !meta || !picks || !picks.length) return null;
+    const R = rosterById(dp.roster_id), map = meta.slot_to_roster_id;
+    const slot = map ? Number(Object.keys(map).find(s => Number(map[s]) === dp.roster_id)) : meta.draft_order && R ? meta.draft_order[R.owner_id] : null;
+    const k = slot ? picks.find(x => x.round === dp.round && x.draft_slot === slot) : null;
+    if (!k || !k.player_id) return null;
+    const teams = (meta.settings || {}).teams || S.rosters.length;
+    return { pid: k.player_id, rid: k.roster_id, at: `${k.round}.${String(k.pick_no - (k.round - 1) * teams).padStart(2, '0')}` };
+}
+// The weeks a player spent on a roster from a week on: on its matchup's players, a game in the week, and in the week
+// being played only once his game has started. ready is false while a week's matchups are still coming.
+function thWeeks(pid, rid, from) {
+    const weeks = [], cw = Math.max(1, S.curWeek); let ready = true;
+    for (let w = from; w <= cw; w++) {
+        const ms = S.matchups[w]; if (!ms) { ready = false; continue; }
+        const m = ms.find(x => x.roster_id === rid); if (!m || !(m.players || []).includes(pid)) continue;
+        const started = (m.starters || []).includes(pid);
+        if ((!started && isBye(pid, w)) || (w === cw && !playedWeek(pid, w))) continue;
+        weeks.push({ w, started, pts: (m.players_points || {})[pid] || 0 });
+    }
+    return { weeks, ready };
+}
+// How a player left a roster after a time: the first later move that took him off it (dropped, or traded on).
+function thLeft(pid, rid, after) {
+    let out = null;
+    for (let w = 1; w <= Math.max(1, S.curWeek); w++) for (const t of S.txns[w] || []) {
+        const at = t.status_updated || t.created;
+        if (t.status === 'complete' && (t.drops || {})[pid] === rid && at > after && (!out || at < out.at)) out = { at, to: t.type === 'trade' ? (t.adds || {})[pid] : null };
+    }
+    return out;
+}
+function thSide(t, rid) {
+    const at = t.status_updated || t.created, R = rosterById(rid), on = new Set((R && R.players) || []), many = (t.roster_ids || []).length > 2;
+    const item = (pid, from, after, extra) => {
+        const { weeks, ready } = thWeeks(pid, rid, from), here = on.has(pid), st = weeks.filter(x => x.started);
+        return Object.assign({ pid, weeks, ready, here, left: here ? null : thLeft(pid, rid, after), ros: here ? txRos(pid) : null,
+            pts: st.reduce((a, x) => a + x.pts, 0), starts: st.length, bench: weeks.filter(x => !x.started).reduce((a, x) => a + x.pts, 0) }, extra);
+    };
+    const players = Object.entries(t.adds || {}).filter(([, r]) => r === rid).map(([p]) => item(p, Math.max(1, t.leg || 1), at, { from: many ? (t.drops || {})[p] : null }));
+    const picks = thPicksGot(t, rid).map(dp => {
+        const k = thPicked(dp), from = many ? dp.previous_owner_id : null;
+        if (!k) return { dp, from };
+        if (k.rid !== rid) return { dp, from, on: k.rid };   // traded on before the draft
+        return item(k.pid, 1, 0, { dp, k, from });
+    });
+    return { rid, R, players, picks, cash: budgetOf(t).filter(b => b.receiver === rid) };
+}
+function thTotals(sd) {
+    const its = [...sd.players, ...sd.picks.filter(x => x.pid)];
+    return { pts: its.reduce((a, x) => a + x.pts, 0), ros: its.reduce((a, x) => a + (x.here && x.ros != null ? x.ros : 0), 0), weeks: its.flatMap(x => x.weeks.map(y => y.w)),
+        ready: its.every(x => x.ready) && !(sd.picks.some(x => !x.pid && thThisSeason(x.dp)) && !S.draftPicks) };
+}
+// The weeks and the draft an open trade needs; each answer redraws.
+function thLoad(t) {
+    const from = (t.draft_picks || []).length ? 1 : Math.max(1, t.leg || 1), jobs = [];
+    for (let w = from; w <= Math.max(1, S.curWeek); w++) if (!S.matchups[w]) jobs.push(loadMatchups(w));
+    if ((t.draft_picks || []).some(dp => thThisSeason(normPick(dp))) && !S.draftPicks) loadDraftPicks();
+    if (jobs.length) Promise.all(jobs).then((got) => { if (got.some(Boolean)) render(); }).catch(() => {});
+}
+function thRow(it) {
+    const tn = (r) => teamName(rosterById(r)), sub = [];
+    if (it.from != null) sub.push(`from ${tn(it.from)}`);
+    if (it.k) sub.push(`pick ${it.k.at}`);
+    if (it.weeks.length) sub.push(`started ${it.starts} of ${it.weeks.length} week${it.weeks.length === 1 ? '' : 's'}${it.bench >= 0.05 ? ` · ${fmt1(it.bench)} on the bench` : ''}`);
+    else if (it.ready) sub.push(it.here ? 'no games for them yet' : 'never played a game for them');
+    if (!it.here) sub.push(h('span', { class: 'gone' }, it.left ? (it.left.to ? `traded to ${tn(it.left.to)} ${thDay(it.left.at)}` : `dropped ${thDay(it.left.at)}`) : 'no longer on their roster'));
+    const tip = it.weeks.length ? `Week by week for them: ${it.weeks.map(x => `wk ${x.w} ${x.started ? '' : 'bench '}${fmt1(x.pts)}`).join(' · ')}` : '';
+    return txRow(it.pid, { noOpp: true, cls: it.here ? '' : 'left', attrs: { title: tip, 'data-th-pid': it.pid },
+        sub: sub.flatMap((x, i) => (i ? [' · ', x] : [x])),
+        n1: it.weeks.length ? fmt1(it.pts) : it.ready ? '—' : '…', n2: !it.here ? '—' : it.ros != null ? fmt0(it.ros) : S.ros ? '—' : '…' });
+}
+// A pick the draft has not used (a later season), or used for another team after this trade
+function thPickRow(it) {
+    const tn = (r) => teamName(rosterById(r));
+    const sub = [it.from != null ? `from ${tn(it.from)}` : null, `${tn(it.dp.roster_id)}’s pick`, it.on ? `traded on to ${tn(it.on)} before the draft` : thThisSeason(it.dp) && !S.draftPicks ? 'reading the draft…' : null].filter(Boolean).join(' · ');
+    return h('div', { class: `txr txpk${it.on ? ' left' : ''}` }, h('span', { class: 'hs txpkic' }, 'PICK'), h('span'),
+        h('div', { class: 'txw' }, h('b', null, `${it.dp.season} ${ordinal(it.dp.round)}`), h('div', { class: 'txsub' }, sub)), h('span', { class: 'txn1' }, '—'), h('span', { class: 'txn2' }, '—'));
+}
+function thSoFar(t, sides, Ts) {
+    const me = S.myRoster.roster_id, nm = (sd) => h('b', { class: sd.rid === me ? 'me' : '' }, teamName(sd.R));
+    const since = sides.every(sd => !sd.players.length) ? 'since the draft' : 'since the trade';
+    if (!Ts.every(T => T.ready)) return h('div', { class: 'sf' }, h('div', { class: 'sfh' }, 'So far', h('span', null, `reading the weeks ${since}…`)));
+    const ws = [...new Set(Ts.flatMap(T => T.weeks))].sort((a, b) => a - b);
+    const ros = S.ros ? [' Rest of season, by Sleeper’s projection, for the players still there: ', ...sides.flatMap((sd, i) => [i ? ', ' : '', teamName(sd.R), ' ', h('b', null, fmt0(Ts[i].ros))]), '.'] : null;
+    const head = h('div', { class: 'sfh' }, 'So far', h('span', null, `points started ${since}${ws.length ? ` · week${ws.length > 1 ? 's' : ''} ${ws.length > 1 ? `${ws[0]}–${ws[ws.length - 1]}` : ws[0]}` : ''}`));
+    if (!ws.length) return h('div', { class: 'sf' }, head, h('div', { class: 'sfw' }, `No games ${since} yet.`, ros));
+    const max = Math.max(1, ...Ts.map(T => T.pts)), rank = sides.map((sd, i) => ({ sd, T: Ts[i] })).sort((a, b) => b.T.pts - a.T.pts), gap = rank[0].T.pts - rank[1].T.pts;
+    return h('div', { class: 'sf' }, head,
+        ...sides.map((sd, i) => h('div', { class: 'sfrow', 'data-sf': sd.rid }, avatarEl(sd.R, 'xs'), h('span', { class: `sfnm${sd.rid === me ? ' me' : ''}`, title: teamName(sd.R) }, teamName(sd.R)),
+            h('span', { class: 'sfbar' }, h('i', { style: `width:${(Ts[i].pts / max * 100).toFixed(1)}%` })), h('span', { class: 'sfv' }, fmt1(Ts[i].pts)))),
+        h('div', { class: 'sfw' }, ...(gap < 0.05 ? ['Even so far.'] : [nm(rank[0].sd), ' ahead by ', h('b', null, fmt1(gap)), sides.length > 2 ? [' over ', nm(rank[1].sd)] : '', '.']), ros));
+}
+function thBody(t) {
+    const sides = (t.roster_ids || []).map(rid => thSide(t, rid)), Ts = sides.map(thTotals), me = S.myRoster.roster_id, at = t.status_updated || t.created;
+    const maker = String(t.creator) === String(S.myUserId) ? 'you' : ((S.users || []).find(u => String(u.user_id) === String(t.creator)) || {}).display_name;
+    const cashRow = (b) => h('div', { class: 'txr txpk' }, h('span', { class: 'hs txpkic' }, '$'), h('span'), h('div', { class: 'txw' }, h('b', null, `$${b.amount} FAAB`)), h('span'), h('span'));
+    return h('div', { class: 'thbody', 'data-thbody': t.transaction_id },
+        h('div', { class: 'txcols' }, h('span'), h('span', { class: 'txc', title: 'Points in that team’s starting lineup since the trade' }, 'SINCE'), h('span', { class: 'txc', title: 'Sleeper’s projection for the rest of the season, for players still on the roster' }, 'RoS')),
+        ...sides.flatMap((sd, i) => [
+            h('div', { class: 'thside', 'data-th-side': sd.rid }, avatarEl(sd.R, 'xs'), h('b', { class: sd.rid === me ? 'me' : '', title: teamName(sd.R) }, teamName(sd.R)), h('span', { class: 'shm' }, record(sd.R)), h('span', { class: 'thgot' }, 'GOT'),
+                h('span', { class: 'txn1 tot' }, Ts[i].ready ? fmt1(Ts[i].pts) : '…'), h('span', { class: 'txn2 tot' }, S.ros ? fmt0(Ts[i].ros) : '…')),
+            ...sd.players.map(thRow), ...sd.picks.map(it => (it.pid ? thRow(it) : thPickRow(it))), ...sd.cash.map(cashRow)]),
+        thSoFar(t, sides, Ts),
+        h('div', { class: 'txf' }, h('span', { class: 'txft', title: `Proposed ${thFull(t.created)} · went through ${thFull(at)}` }, `proposed ${maker ? `by ${maker} ` : ''}${thDay(t.created)} · went through ${thDay(at)}`)));
+}
 function txTradeHistory() {
     const tx = S.ui.tx, me = S.myRoster.roster_id, yours = tx.twho === 'yours', done = [], out = [];
     for (let w = 1; w <= Math.max(1, S.curWeek); w++) for (const t of S.txns[w] || []) if (t.type === 'trade' && t.status === 'complete') done.push(t);
@@ -8476,18 +8607,18 @@ function txTradeHistory() {
     const list = yours ? done.filter(t => (t.roster_ids || []).includes(me)) : done;
     out.push(h('div', { class: 'txplrow' }, h('span'), pills([['league', 'League'], ['yours', 'Yours']], yours ? 'yours' : 'league', (k) => { tx.twho = k; render(); }, 'Whose trades')));
     if (!list.length) out.push(txEmpty(S.txLoading ? 'Reading the league’s trades…' : yours ? 'You haven’t made a trade this season.' : 'No trades in this league yet this season.'));
-    for (const t of list.slice(0, tx.tradesN || 10)) {
+    list.slice(0, tx.tradesN || 10).forEach((t, i) => {
+        const id = t.transaction_id, at = t.status_updated || t.created, open = tx.openTrades && id in tx.openTrades ? tx.openTrades[id] : i === 0;
         const sides = (t.roster_ids || []).map(rid => {
-            const got = Object.entries(t.adds || {}).filter(([, r]) => r === rid).map(([p]) => shortName(p))
-                .concat((t.draft_picks || []).map(normPick).filter(dp => dp.owner_id === rid && dp.previous_owner_id !== rid).map(pickLabel))
-                .concat(budgetOf(t).filter(b => b.receiver === rid).map(b => `$${b.amount} FAAB`));
+            const got = [...Object.entries(t.adds || {}).filter(([, r]) => r === rid).map(([p]) => shortName(p)), thPickWords(thPicksGot(t, rid)), ...budgetOf(t).filter(b => b.receiver === rid).map(b => `$${b.amount} FAAB`)].filter(Boolean);
             return `${rid === me ? 'You' : teamName(rosterById(rid))} get${rid === me ? '' : 's'} ${got.join(', ') || 'nothing'}`;
         });
-        const d = new Date(t.status_updated || t.created);
-        out.push(h('div', { class: 'txline' }, avatarEl(rosterById((t.roster_ids || [])[0]), 'xs'),
-            h('div', { class: 'txw' }, h('b', { class: (t.roster_ids || []).includes(me) ? 'me' : '' }, (t.roster_ids || []).map(r => (r === me ? 'You' : teamName(rosterById(r)))).join(' ⇄ ')), h('div', { class: 'txsub', title: sides.join(' · ') }, sides.join(' · '))),
-            h('span', { class: 'txwhen' }, d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))));
-    }
+        out.push(h('button', { class: 'txline thfold', type: 'button', 'data-th': id, 'data-focus': `th-${id}`, 'aria-expanded': String(open), onclick: () => { tx.openTrades = Object.assign({}, tx.openTrades, { [id]: !open }); render(); } },
+            avatarEl(rosterById((t.roster_ids || [])[0]), 'xs'),
+            h('div', { class: 'txw' }, h('b', { class: (t.roster_ids || []).includes(me) ? 'me' : '' }, (t.roster_ids || []).map(r => (r === me ? 'You' : teamName(rosterById(r)))).join(' ⇄ ')), open ? null : h('div', { class: 'txsub', title: sides.join(' · ') }, sides.join(' · '))),
+            h('span', { class: 'txwhen', title: thFull(at) }, thDay(at), foldCaret(open))));
+        if (open) { thLoad(t); out.push(thBody(t)); }
+    });
     if (list.length > (tx.tradesN || 10)) out.push(h('button', { class: 'txmore', type: 'button', onclick: () => { tx.tradesN = (tx.tradesN || 10) + 10; render(); } }, 'Earlier trades'));
     return out;
 }
@@ -12351,8 +12482,7 @@ async function refreshLive() {
     // the morning after the week's last game moves the pages on, without a reload
     if (settleWeek()) { await ensureData(); return; }
     if (!gamesInProgress()) return;
-    S.stats[S.week] = null;
-    await Promise.all([loadStats(S.week), (S.page === 'matchup' || S.page === 'home') ? loadPlays(S.week).catch(() => {}) : null]);
+    await Promise.all([loadStats(S.week, true), (S.page === 'matchup' || S.page === 'home') ? loadPlays(S.week).catch(() => {}) : null]);
     statsGen++;                        // stale ranks would otherwise survive the pull
 }
 function kickoffLabel(team) {

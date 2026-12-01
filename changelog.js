@@ -7,6 +7,14 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.12.1', when: 'December 1, 2026', title: 'The details of every past trade',
+        items: [
+            'Trades › <b>History</b> opens each past trade: what each team got, players and picks, with the points each player has scored in his new team’s lineup <b>since</b> the trade beside his <b>RoS</b> projection. <b>So far</b> says which side is ahead and by how much. The newest trade starts open; click any other to open it.',
+            'A traded draft pick shows the player taken with it, counted from week 1, and a player since dropped or traded on says so.',
+            'While games are on, a page that redraws just as the scores update no longer drops the D/ST points-allowed and yards-allowed scoring for a moment.',
+        ],
+    },
+    {
         v: '2026.11.29', when: 'November 29, 2026', title: 'Tiebreaks, under the magic number',
         items: [
             'In the <b>Playoffs</b> view, a team whose spot comes down to a tie on record says so under its magic number: <b>tiebreak</b>, the spot the tie decides (a division title, a wild card, a bye or a seed) and the points-for gap that breaks it, + ahead or − behind. Point at it for every tie the team is in, and where Sleeper’s projections put that gap by the season’s end.',
