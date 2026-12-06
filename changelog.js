@@ -7,6 +7,18 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.12.6', when: 'December 6, 2026', title: 'Who has the ball, and what each play did to your game',
+        items: [
+            'In <b>NFL games</b>, the list of games shows a football beside the team with the ball and the time left in the quarter, and under it the down, or <b>Kickoff</b>, with <b>RED ZONE</b> inside the 20. The field over the play by play uses the same football.',
+            'The play by play puts each play’s yards under its down and spot, with where the ball ended up: <b>14 yds → CLE 41</b>.',
+            'A new <b>Your game</b> column beside the play by play shows what each play did to your matchup: your players’ points, your opponent’s, and how far it moved your chance of winning. It shows for games with your starters or your opponent’s.',
+            'The <b>Matchups</b> list beside the scoreboard shows each game’s chances: a small line of how the week has gone, and both teams’ chance of winning. On a window narrower than 1600 pixels it lists the teams by name instead of by picture.',
+            'Home › <b>Schedule</b> has a team field: pick any team in the league to see its schedule. A game against you shows your team in teal.',
+            'The switch on Home’s standings that counts this week no longer moves the columns when you flip it.',
+            'In chat, a long message you are writing keeps its size and your place in it while the scores update during games.',
+        ],
+    },
+    {
         v: '2026.12.1', when: 'December 1, 2026', title: 'The details of every past trade',
         items: [
             'Trades › <b>History</b> opens each past trade: what each team got, players and picks, with the points each player has scored in his new team’s lineup <b>since</b> the trade beside his <b>RoS</b> projection. <b>So far</b> says which side is ahead and by how much. The newest trade starts open; click any other to open it.',

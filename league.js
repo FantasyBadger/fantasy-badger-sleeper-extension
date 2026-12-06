@@ -882,6 +882,7 @@ const ownerOf = (pid) => S.rosters.find(r => (r.players || []).includes(pid)) ||
 // names for players it has let go, so only the team that has him now names him.
 const nickOf = (pid) => { const R = ownerOf(pid), v = R && R.metadata ? R.metadata[`p_nick_${pid}`] : null; return v && String(v).trim() ? String(v).trim() : null; };
 const record = (r) => `${r.settings.wins}–${r.settings.losses}${r.settings.ties ? '–' + r.settings.ties : ''}`;
+const lvRecord = (x) => `${x.w}–${x.l}${x.t ? '–' + x.t : ''}`;   // a liveStand() line's record, written as record() writes one
 const pf = (r) => (r.settings.fpts || 0) + (r.settings.fpts_decimal || 0) / 100;
 const pa = (r) => (r.settings.fpts_against || 0) + (r.settings.fpts_against_decimal || 0) / 100;
 const faabLeft = (r) => Math.max(0, ((S.league.settings || {}).waiver_budget || 0) - (r.settings.waiver_budget_used || 0));
@@ -1395,7 +1396,7 @@ async function boot() {
         if (e.key === 'Escape') { if (S.ui.sel) { S.ui.sel = null; S.ui.dropAsk = null; render(); return; }   // the player card sits over the drawer: it goes first
             if (S.ui.tiMenu) { S.ui.tiMenu = false; render(); return; }   // an open menu in the drawer closes before the drawer does
             if (S.ui.tx && (S.ui.tx.aq || '').trim()) { S.ui.tx.aq = ''; render(); return; }   // and the Trade for list
-            if (S.ui.tx || S.ui.notes || S.ui.chat || S.ui.menu || S.ui.muPick || S.ui.composer || S.ui.trade || S.ui.pdOpen || S.ui.wkOpen || S.ui.teamMenu || S.ui.moreOpen || S.ui.vault || S.ui.bmenu) { S.ui.bmenu = false; S.ui.tx = null; S.ui.notes = false; S.ui.moreOpen = false; S.ui.chat = false; S.ui.vault = null; S.ui.menu = false; S.ui.muPick = false; S.ui.composer = null; S.ui.sel = null; S.ui.dropAsk = null; S.ui.trade = null; S.ui.pdOpen = false; S.ui.wkOpen = false; S.ui.teamMenu = false; S.ui.dropOpen = false; render(); } }
+            if (S.ui.tx || S.ui.notes || S.ui.chat || S.ui.menu || S.ui.muPick || S.ui.composer || S.ui.trade || S.ui.pdOpen || S.ui.wkOpen || S.ui.teamMenu || S.ui.schedMenu || S.ui.moreOpen || S.ui.vault || S.ui.bmenu) { S.ui.bmenu = false; S.ui.schedMenu = false; S.ui.tx = null; S.ui.notes = false; S.ui.moreOpen = false; S.ui.chat = false; S.ui.vault = null; S.ui.menu = false; S.ui.muPick = false; S.ui.composer = null; S.ui.sel = null; S.ui.dropAsk = null; S.ui.trade = null; S.ui.pdOpen = false; S.ui.wkOpen = false; S.ui.teamMenu = false; S.ui.dropOpen = false; render(); } }
         if (e.key === '/' && S.page === 'players' && !/input|textarea/i.test((e.composedPath()[0] || {}).tagName)) { e.preventDefault(); const i = $('.search input'); if (i) i.focus(); }
     });
 }
@@ -1441,7 +1442,7 @@ function render() {
     const caret = focusKey && typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null;
     app.innerHTML = '';
     app.append(topbar());
-    app.addEventListener('click', () => { if (S.ui.pdOpen || S.ui.wkOpen || S.ui.teamMenu || S.ui.dropOpen || S.ui.moreOpen || S.ui.bmenu || S.ui.tiMenu) { S.ui.tiMenu = false; S.ui.bmenu = false; S.ui.pdOpen = false; S.ui.wkOpen = false; S.ui.teamMenu = false; S.ui.dropOpen = false; S.ui.moreOpen = false; render(); } }, { once: true });
+    app.addEventListener('click', () => { if (S.ui.pdOpen || S.ui.wkOpen || S.ui.teamMenu || S.ui.schedMenu || S.ui.dropOpen || S.ui.moreOpen || S.ui.bmenu || S.ui.tiMenu) { S.ui.tiMenu = false; S.ui.schedMenu = false; S.ui.bmenu = false; S.ui.pdOpen = false; S.ui.wkOpen = false; S.ui.teamMenu = false; S.ui.dropOpen = false; S.ui.moreOpen = false; render(); } }, { once: true });
     const err = S.errors.length ? h('div', { class: 'card', style: 'margin:14px 18px 0;border-color:#ef5a5a;color:#ef5a5a;font-weight:700;' }, `Something did not load: ${S.errors[S.errors.length - 1]}`, ' ', h('button', { class: 'btn sm', style: 'margin-left:8px', onclick: () => { S.errors = []; render(); } }, 'Dismiss')) : null;
     if (err) app.append(err);
     const pageEl = S.ui.vault ? vaultPage : ({ home: pageHome, team: pageTeam, players: pagePlayers, matchup: pageMatchup, league: pageLeague }[S.page] || pageHome);
@@ -1453,7 +1454,8 @@ function render() {
     if (S.ui.sel) app.append(playerModal(S.ui.sel));
     root.scrollTop = scrollY;
     for (const el of $$('[data-keep]')) { const k = kept[el.dataset.keep]; if (k) { el.scrollTop = k.top; el.scrollLeft = k.left; } }
-    if (focusKey && (caret || kbdNav)) { const el = $(`[data-focus="${focusKey}"]`); if (el) { el.focus({ preventScroll: true }); if (caret && typeof el.setSelectionRange === 'function') try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text field */ } } }
+    // a box that scrolls inside (the chat composer) stays where you were reading in it: putting the caret back must not move it
+    if (focusKey && (caret || kbdNav)) { const el = $(`[data-focus="${focusKey}"]`); if (el) { const st = el.scrollTop; el.focus({ preventScroll: true }); if (caret && typeof el.setSelectionRange === 'function') try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text field */ } if (el.tagName === 'TEXTAREA') el.scrollTop = st; } }
     if (tipWas && tipX >= 0) { const under = shadow.elementFromPoint(tipX, tipY), again = under && under.closest ? under.closest('[data-tip], [data-say]') : null; if (again && (tipWas.cell ? again.dataset.say != null : again.dataset.tip === tipWas.tip)) tipShow(again); }
     syncBar();
     syncPanes();
@@ -3096,14 +3098,41 @@ function homeBottomCard() {
     const tabs = [['standings', 'Standings'], ['schedule', 'Schedule']];
     if (ledgerOK) tabs.push(['ledger', '\u{1F4D2} Ledger']);
     const card = h('div', { class: 'card' + (tab === 'ledger' ? ' hb' : '') });
-    card.append(h('div', { class: 'card-h' },
+    card.append(h('div', { class: 'card-h' + (tab === 'schedule' ? ' schh' : '') },
         h('div', { class: 'tabs' }, ...tabs.map(([k, tt]) => h('span', { class: k === tab ? 'on' : '', onclick: () => { S.ui.homeBot = k; if (k === 'schedule') loadSeasonMatchups(); render(); } }, tt))),
         tab === 'ledger' ? h('span', { class: 'dim', style: 'font-size:12px' }, 'regular season, settled with numbers') : null,
-        tab === 'standings' ? liveSwitch('homelive') : null));
+        tab === 'standings' ? liveSwitch('homelive') : null,
+        tab === 'schedule' ? schedPicker() : null));
     if (tab === 'standings') card.append(...poLine(), standingsTable(true));
     else if (tab === 'ledger') card.append(ledgerBody());
-    else card.append(myScheduleTable());
+    else card.append(scheduleTable(schedTeam()));
     return card;
+}
+// Whose schedule the Schedule tab shows: yours, unless another team has been picked in its field.
+// The pick carries the league it was made in, since S.ui outlives a switch to another league.
+function schedTeam() { const p = S.ui.schedTeam; return (p && p.lg === S.leagueId && rosterById(p.rid)) || S.myRoster || null; }
+// The field at the right of the tabs: a team, and the league's teams in standings order to pick from.
+function schedPicker() {
+    const R = schedTeam(), open = !!S.ui.schedMenu, me = S.myRoster ? S.myRoster.roster_id : null;
+    const pick = (T) => {
+        S.ui.schedTeam = T.roster_id === me ? null : { lg: S.leagueId, rid: T.roster_id }; S.ui.schedMenu = false; render();
+        const f = $('[data-focus="sched-field"]'); if (f) f.focus();
+    };
+    const menu = open ? h('div', { class: 'pdmenu', role: 'listbox', 'aria-label': 'Whose schedule' },
+        h('div', { class: 'pdhd' }, 'WHOSE SCHEDULE'),
+        h('div', { class: 'pdscroll' }, ...rosterRank().map((T, i) => {
+            const on = !!R && T.roster_id === R.roster_id;
+            return h('div', { class: `mi${on ? ' on' : ''}`, role: 'option', tabindex: '0', 'aria-selected': String(on), 'data-sched': String(T.roster_id), 'data-focus': `sched-${T.roster_id}`,
+                onclick: () => pick(T), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(T); } } },
+                h('span', { class: 'tcell' }, h('span', { class: 'dim mono', style: 'width:14px;flex:none' }, i + 1), avatarEl(T, 'sm'),
+                    h('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, teamName(T), T.roster_id === me ? h('span', { class: 'teal' }, ' (you)') : null)),
+                h('span', { class: 'mono' }, record(T)));
+        }))) : null;
+    return h('div', { class: 'pdd schpick', onclick: (e) => e.stopPropagation() },
+        h('button', { class: 'ddbtn dp schfld', type: 'button', title: 'Whose schedule', 'aria-haspopup': 'listbox', 'aria-expanded': String(open), 'data-focus': 'sched-field',
+            onclick: () => { S.ui.schedMenu = !open; render(); } },
+            R ? avatarEl(R, 'xs') : null, h('span', { class: 'nm' }, R ? teamName(R) : 'Pick a team'), caret('', open)),
+        menu);
 }
 function regSeasonEnd() { return Math.min(LAST_WEEK, (((S.league || {}).settings || {}).playoff_week_start || LAST_WEEK + 1) - 1); }
 function loadSeasonMatchups() {
@@ -3111,9 +3140,11 @@ function loadSeasonMatchups() {
     // lands: this runs on every redraw, and each one used to queue its own redraw behind every week.
     for (let w2 = 1; w2 <= regSeasonEnd(); w2++) if (!S.matchups[w2] && !inflight.has(`matchups:${w2}`)) loadMatchups(w2).then((got) => { if (got) render(); });
 }
-function myScheduleTable() {
-    const my = S.myRoster;
-    if (!my) return h('div', { class: 'empty' }, 'No team here.');
+// One team's regular season, week by week, from its side: who it played and how it went, this
+// week's projection, and who is left. A game against you shows your name in teal.
+function scheduleTable(my) {
+    if (!my) return h('div', { class: 'empty' }, 'Pick a team above to see its schedule.');
+    const me = S.myRoster ? S.myRoster.roster_id : null, mine0 = my.roster_id === me;
     const tbl = h('table', null);
     for (let w2 = 1; w2 <= regSeasonEnd(); w2++) {
         const ms = S.matchups[w2];
@@ -3122,12 +3153,12 @@ function myScheduleTable() {
             const mine = ms.find(m => m.roster_id === my.roster_id);
             const opp = mine ? ms.find(m => m.matchup_id === mine.matchup_id && m.roster_id !== mine.roster_id) : null;
             if (opp) {
-                const R = rosterById(opp.roster_id);
+                const R = rosterById(opp.roster_id), you = opp.roster_id === me;
                 const myDiv = (my.settings || {}).division || 0, oDiv = R ? ((R.settings || {}).division || 0) : 0;
                 oppEl = h('div', { class: 'tcell' }, avatarEl(R, 'sm'),
-                    h('span', { style: 'cursor:pointer;font-weight:700;overflow:hidden;text-overflow:ellipsis', onclick: () => { setWeek(w2); S.ui.matchupRoster = my.roster_id; go('matchup'); } }, R ? teamName(R) : `Roster ${opp.roster_id}`),
+                    h('span', { style: `cursor:pointer;font-weight:700;overflow:hidden;text-overflow:ellipsis${you ? ';color:var(--teal)' : ''}`, title: you ? 'You' : null, onclick: () => { setWeek(w2); S.ui.matchupRoster = my.roster_id; go('matchup'); } }, R ? teamName(R) : `Roster ${opp.roster_id}`),
                     R ? h('span', { class: 'dim mono', style: 'font-size:11px;flex:none' }, record(R)) : null,
-                    myDiv && oDiv === myDiv ? h('span', { class: 'divchip', title: `Division game — ${(S.league.metadata || {})['division_' + myDiv] || 'your division'}` }, 'DIV') : null);
+                    myDiv && oDiv === myDiv ? h('span', { class: 'divchip', title: `Division game — ${(S.league.metadata || {})['division_' + myDiv] || (mine0 ? 'your division' : 'their division')}` }, 'DIV') : null);
                 if (w2 < S.curWeek) {
                     const won = (mine.points || 0) >= (opp.points || 0);
                     resEl = h('span', { class: 'mono', style: `color:var(--${won ? 'green' : 'red'})` }, `${won ? 'W' : 'L'} ${fmt1(mine.points || 0)}–${fmt1(opp.points || 0)}`);
@@ -3856,7 +3887,7 @@ function buildLedger(A, a, B, b) {
             let open = 0, openG = null;
             for (const pid of stA.concat(stB)) { if (!pid || pid === '0') continue; const f = fracLeft(pid); if (f > open) { open = f; openG = gameOfTeam[teamOf(pid)] ?? null; } }
             if (Math.abs(dw) >= 0.002 || Math.abs(dp) >= 0.05 || sweat) events.push({
-                t: p.time, x: consumed(), w, dw, dp, g: p.game_id, open, openG, ta: totalFor(stA), tb: totalFor(stB), sa: scoreFor(stA), sb: scoreFor(stB),
+                t: p.time, seq: md.sequence, x: consumed(), w, dw, dp, g: p.game_id, open, openG, ta: totalFor(stA), tb: totalFor(stB), sa: scoreFor(stA), sb: scoreFor(stB),
                 who: [...touched].map(pid => ({ pid, side: sides.get(pid), dp: ptsOf(pid) - before[pid], tot: ptsOf(pid), st: Object.assign({}, acc[pid]) })),
                 side: [...touched].some(pid => sides.get(pid) === 'a') ? 'a' : 'b',
                 desc: (md.fantasy_description || md.description || '').slice(0, 220),
@@ -4810,19 +4841,24 @@ function standingsRow(R, i, compact) {
     const at0 = lv ? stCtx.pos.was[R.roster_id] : null, at1 = lv ? stCtx.pos.now[R.roster_id] : null;
     const mover = lv && at0 && at1 && at0 !== at1
         ? h('span', { class: `lvmv ${at0 > at1 ? 'up' : 'dn'}`, title: `${ordinal(at0)} on settled weeks, ${ordinal(at1)} ${liveWord()}` }, `${at0 > at1 ? '▲' : '▼'}${Math.abs(at0 - at1)}`) : null;
-    // as it stands, the seed and its mover share a row, the mover's slot held whether or not it is filled
-    const seedCell = (inner) => lv ? h('span', { class: 'sdrow' }, inner, mover || h('span', { class: 'lvmv', 'aria-hidden': 'true' })) : inner;
+    // as it stands, the seed and its mover share a row, the mover's slot held whether or not it is filled, and held with
+    // the switch off too, as are the W/L tag's room and the widest record and totals of either side (stCtx.hold), so
+    // pressing the switch moves nothing
+    const hold = live && stCtx.hold;
+    const seedCell = (inner) => lv || hold ? h('span', { class: 'sdrow' }, inner, mover || h('span', { class: 'lvmv', 'aria-hidden': 'true' })) : inner;
+    const held = (k, text) => (hold && stCtx.wd ? h('span', { class: 'wd', style: `min-width:${stCtx.wd[k]}ch` }, text) : text);
     return h('tr', { class: mine ? 'hl' : '' },
         h('td', { class: `dim mono${live ? ' c' : ''}` }, vault ? (fin === 1 ? '\u{1F3C6}' : fin ? ordinal(fin) : '\u2014')
             : sd ? seedCell(h('span', { class: 'sdcell', title: sd.how === 'div' ? 'Division champ today' : sd.how === 'pts' ? 'The points seat today' : 'Wild card today' }, h('span', { class: `sdbadge${sd.how === 'pts' ? ' pts' : ''}` }, sd.n), sd.bye ? h('span', { class: 'sdcap' }, 'BYE') : null))
             : live ? seedCell(stCtx.pos && stCtx.pos.now[R.roster_id] ? h('span', { class: 'sdnone', title: `${ordinal(stCtx.pos.now[R.roster_id])} overall, outside the playoff seats` }, stCtx.pos.now[R.roster_id]) : h('span', { class: 'sdnone dash' }, '\u2014')) : i + 1),
-        h('td', { style: `font-weight:800;${mine ? 'color:var(--teal)' : ''}` }, h('div', { class: 'tcell' }, live ? raceMarkEl(stCtx.marks, R.roster_id) : null, avatarEl(R, 'sm'),
+        h('td', { class: hold ? 'tm' : null, style: `font-weight:800;${mine ? 'color:var(--teal)' : ''}` }, h('div', { class: 'tcell' }, live ? raceMarkEl(stCtx.marks || stCtx.markHold, R.roster_id) : null, avatarEl(R, 'sm'),
             vault ? h('span', null, teamName(R)) : teamLink(R),
             vault && vault.pts && vault.pts.has(R.roster_id) ? h('span', { class: 'chip amber', style: 'font-size:9px;margin-left:6px' }, 'points seat') : null)),
-        h('td', { class: 'r mono' }, lv ? `${lv.w}\u2013${lv.l}${lv.t ? '\u2013' + lv.t : ''}` : record(R), lv && lv.res ? h('span', { class: `lvres res-${lv.res.toLowerCase()}`, title: `Week ${S.curWeek} ${liveWord()}: ${fmtS(lv.pts)}\u2013${fmtS(lv.opp)}` }, h('i'), lv.res) : null),
+        h('td', { class: 'r mono' }, held('rec', lv ? lvRecord(lv) : record(R)), lv && lv.res ? h('span', { class: `lvres res-${lv.res.toLowerCase()}`, title: `Week ${S.curWeek} ${liveWord()}: ${fmtS(lv.pts)}\u2013${fmtS(lv.opp)}` }, h('i'), lv.res)
+            : hold ? h('span', { class: 'lvslot', 'aria-hidden': 'true' }, h('i'), 'W') : null),
         (((S.league.settings || {}).divisions || 0) >= 2) ? h('td', { class: 'r mono dim c-div' }, ap && (ap.dw + ap.dl + ap.dt > 0) ? `${ap.dw}\u2013${ap.dl}${ap.dt ? '\u2013' + ap.dt : ''}` : '\u2014') : null,
         h('td', { class: 'r mono c-ap', title: apPlayed ? `${Math.round(100 * ap.w / (ap.w + ap.l))}% of every possible matchup won` : 'Fills in once games are played' }, apPlayed ? `${Math.round(ap.w)}\u2013${Math.round(ap.l)}` : '\u2014'),
-        h('td', { class: 'r mono', title: lv ? `${fmt1(pf(R))} settled + ${fmt1(lv.pts)} ${liveWeekProjects() ? 'projected ' : ''}this week` : null }, fmt1(lv ? lv.pf : pf(R))), h('td', { class: 'r mono dim c-pa', title: lv ? `${fmt1(pa(R))} settled + ${fmt1(lv.opp)} ${liveWeekProjects() ? 'projected ' : ''}this week` : null }, fmt1(lv ? lv.pa : pa(R))),
+        h('td', { class: 'r mono', title: lv ? `${fmt1(pf(R))} settled + ${fmt1(lv.pts)} ${liveWeekProjects() ? 'projected ' : ''}this week` : null }, held('pf', fmt1(lv ? lv.pf : pf(R)))), h('td', { class: 'r mono dim c-pa', title: lv ? `${fmt1(pa(R))} settled + ${fmt1(lv.opp)} ${liveWeekProjects() ? 'projected ' : ''}this week` : null }, held('pa', fmt1(lv ? lv.pa : pa(R)))),
         compact ? null : h('td', null, sp ? [h('span', { class: `pos ${sp.pos}` }, posLabel(sp.pos)), ` \u00d7${sp.n}`] : h('span', { class: 'dim' }, '\u2014')),
         vault ? null : h('td', { class: 'r mono c-faab' }, waiverInfo().faab ? `$${faabLeft(R)}` : R.settings.waiver_position),
         vault ? null : live ? h('td', { class: 'c' }, inp == null ? h('span', { class: 'dim' }, '\u2014')
@@ -4849,7 +4885,7 @@ function divisionStandings(compact) {
         tbl.append(h('tr', { class: 'secrow' }, h('td', { colspan: ncols }, h('b', null, meta[`division_${d}`] || `Division ${d}`))));
         rows.forEach((R, i) => tbl.append(standingsRow(R, i, compact)));
     }
-    return h('div', { class: 'scroll-x sttbl' }, tbl);
+    return h('div', { class: `scroll-x sttbl${stCtx && stCtx.hold ? ' hold' : ''}` }, tbl);
 }
 function standingsTable(compact, vaultCtx) {
     loadSeasonMatchups();   // all-play needs every completed week
@@ -4863,6 +4899,17 @@ function standingsTable(compact, vaultCtx) {
         const place = (seeds, lv) => { const o = {}; rosterRank(lv).map((R) => R.roster_id).sort((x, y) => ((seeds[x] || {}).n || 99) - ((seeds[y] || {}).n || 99)).forEach((rid, i) => { o[rid] = i + 1; }); return o; };
         stCtx.pos = { was: asIs ? place(stCtx.was, null) : null, now: place(stCtx.seeds, stCtx.lv) };
     }
+    // While the switch is offered, either side of it holds the room the other needs, so pressing it moves no column:
+    // the seed's mover slot and the record's W/L tag (in standingsRow), the widest record and points totals
+    // of both sides, and the race letters' slot when only the other side has letters. The team name takes the width
+    // that is left (.sttbl.hold), cut with an ellipsis where it must be, the full name in its tooltip.
+    if (compact && !vaultCtx && sheetLiveAvail()) {
+        const lv = stCtx.lv || liveStand(), most = (f) => Math.max(...S.rosters.map((R) => f(R, lv[R.roster_id] || {})));
+        stCtx.hold = true;
+        stCtx.wd = { rec: most((R, x) => Math.max(record(R).length, lvRecord(x).length)),
+            pf: most((R, x) => Math.max(fmt1(pf(R)).length, fmt1(x.pf || 0).length)), pa: most((R, x) => Math.max(fmt1(pa(R)).length, fmt1(x.pa || 0).length)) };
+        if (!stCtx.marks && raceMarks(!asIs)) stCtx.markHold = new Map();   // an empty slot on every row
+    }
     const nDiv = ((S.league.settings || {}).divisions || 0);
     // under the Home card's table: the week as it stands, when on, and which rules seeded it
     const note = compact && !vaultCtx && stCtx.seeds ? seedingNote() : null;
@@ -4870,7 +4917,7 @@ function standingsTable(compact, vaultCtx) {
     if (nDiv >= 2) return under.length ? h('div', null, divisionStandings(compact), ...under) : divisionStandings(compact);
     const tbl = h('table', null, standingsHead(compact));
     rosterRank(stCtx.lv).forEach((R, i) => tbl.append(standingsRow(R, i, compact)));
-    if (under.length) return h('div', null, h('div', { class: 'scroll-x sttbl' }, tbl), ...under);
+    if (under.length) return h('div', null, h('div', { class: `scroll-x sttbl${stCtx.hold ? ' hold' : ''}` }, tbl), ...under);
     return h('div', { class: 'scroll-x sttbl' }, tbl, compact ? null : h('div', { class: 'cap' }, 'All-play = your record if you had played every team every week — the schedule removed. Surplus = position with more startable players than slots — the trade map. Lineup efficiency lives in the Ledger as points left on the bench.'));
 }
 function txnRow(t) {
@@ -9824,6 +9871,22 @@ function gcPickDefault(games) {
     const fin = games.filter(g => g.over).sort((a, b) => stake(b) - stake(a) || String(b.t).localeCompare(String(a.t)));
     return fin[0] || games[0];
 }
+// The games rail while a game is on (the user, 2026-12-06, picked C of three): the ball beside the team that has it,
+// and under the quarter and clock the down, or Kickoff, and RED ZONE inside the 20. The same reads as the line under
+// the field: the score feed's possession, down and spot, and the last real play to tell a kickoff from a snap. Nothing
+// at halftime, and no down where the feed has none and it isn't a kickoff; the tooltip has the spot.
+function gcRailSit(x, list) {
+    if (!x.live || !x.pos || x.q === 'H') return null;
+    const pos = x.pos, def = pos === x.home ? x.away : x.home, yl = x.yl !== '' && x.yl != null ? Number(x.yl) : NaN, ylt = x.ylt || '';
+    let kick = false;
+    if (!x.dd && list) {
+        const snap = (list.findLast((p) => p.game_id === x.gid && p.metadata.play_type) || { metadata: {} }).metadata, st = snap.play_type || '';
+        kick = /^(extra_point|conversion)/.test(st) || (/^field_goal/.test(st) && !!snap.is_scoring_play);
+    }
+    const spot = ylt && !isNaN(yl) ? `${ylt} ${yl}` : '', rz = !kick && (x.rz || (ylt === def && !isNaN(yl) && yl <= 20));
+    return { pos, down: kick ? 'Kickoff' : x.dd || null, rz,
+        tip: kick ? `${pos} to kick off${spot ? ' from ' + spot : ''}` : `${pos} has the ball${x.dd ? ' · ' + x.dd : ''}${spot ? ' at ' + spot : ''}${rz ? ' · red zone' : ''}` };
+}
 function gameCenterPage() {
     const page = h('div', { class: 'page gcx' });
     const games = nflGames();
@@ -9846,12 +9909,16 @@ function gameCenterPage() {
         rail.append(h('h4', null, gr.k));
         gr.list.sort((a, b) => { const sa = gcStake(a), sb = gcStake(b); return (sb.mine.length + sb.opps.length) - (sa.mine.length + sa.opps.length); });
         for (const x of gr.list) {
-            const st = gcStake(x), started = x.live || x.over;
+            const st = gcStake(x), started = x.live || x.over, sit = gcRailSit(x, rec && rec.list);
             const dots = (n, c) => n ? h('span', null, ...Array.from({ length: n }, () => h('i', { class: `gcdot ${c}` })), ` ${n} ${c === 'me' ? 'yours' : 'theirs'}`) : null;
+            // who has the ball: the football the player rows wear when his unit is on the field (the user, 2026-12-06:
+            // "the player-level one is way better"), after his team's name
+            const ab = (t) => h('span', { class: 'ab' }, t, sit && sit.pos === t ? h('span', { class: 'gcball', role: 'img', title: sit.tip, 'aria-label': sit.tip }, '\u{1F3C8}') : null);
             rail.append(h('div', { class: `gcrg ${x.gid === g.gid ? 'on' : ''}`, onclick: () => { S.ui.gcGame = x.gid; S.ui.gcOpen = null; render(); } },
-                h('img', { class: 'gclogo', src: teamLogo(x.away), alt: '' }), h('div', { class: `t ${started && x.as > x.hs ? 'win' : ''}` }, h('span', null, x.away), h('span', { class: 'mono' }, started ? x.as : '')),
-                h('div', { class: 'gst mono' }, x.over ? 'FINAL' : x.live ? `● ${quarterLabel(x)}` : kick(x.t), !started && x.ch ? h('small', null, x.ch) : null),
-                h('img', { class: 'gclogo', src: teamLogo(x.home), alt: '' }), h('div', { class: `t ${started && x.hs > x.as ? 'win' : ''}` }, h('span', null, x.home), h('span', { class: 'mono' }, started ? x.hs : '')),
+                h('img', { class: 'gclogo', src: teamLogo(x.away), alt: '' }), h('div', { class: `t ${started && x.as > x.hs ? 'win' : ''}` }, ab(x.away), h('span', { class: 'mono' }, started ? x.as : '')),
+                h('div', { class: 'gst mono', title: sit ? sit.tip : null }, x.over ? 'FINAL' : x.live ? `● ${quarterLabel(x)}${x.q !== 'H' && x.tr && x.tr !== '00:00' ? ' ' + x.tr : ''}` : kick(x.t), !started && x.ch ? h('small', null, x.ch) : null,
+                    sit && sit.down ? h('b', null, sit.down) : null, sit && sit.rz ? h('span', { class: 'rz' }, 'RED ZONE') : null),
+                h('img', { class: 'gclogo', src: teamLogo(x.home), alt: '' }), h('div', { class: `t ${started && x.hs > x.as ? 'win' : ''}` }, ab(x.home), h('span', { class: 'mono' }, started ? x.hs : '')),
                 h('div', { class: 'stake mono' }, dots(st.mine.length, 'me'), dots(st.opps.length, 'opp'), !st.mine.length && !st.opps.length ? 'no starters in your matchup' : null)));
         }
     }
@@ -9900,7 +9967,7 @@ function gameCenterPage() {
                     h('span', { class: 'ez l' }, pos), h('span', { class: 'ez r' }, def),
                     h('span', { class: 'drv', style: `left:${Math.min(X(startYds), X(ownYds))}%;width:${Math.abs(X(ownYds) - X(startYds))}%` }),
                     h('span', { class: 'los', style: `left:${X(ownYds)}%` }), dist && !goal ? h('span', { class: 'fdm', style: `left:${X(ownYds + dist)}%` }) : null,
-                    h('span', { class: 'ball', style: `left:${X(ownYds)}%` })),
+                    h('span', { class: 'ball', style: `left:${X(ownYds)}%`, 'aria-hidden': 'true' }, '\u{1F3C8}')),   // the player rows' ball, as the rail has it
                 h('div', { class: 'gcdnd' }, h('b', { class: 'mono' }, g.dd || (down ? `${['', '1st', '2nd', '3rd', '4th'][down]} & ${goal ? 'Goal' : dist}` : kickNext ? `${pos} to kick off` : `${pos} ball`)), h('span', null, `${kickNext && !down ? 'from' : 'at'} ${ylt} ${yl}`),
                     (g.rz || (ylt === def && yl <= 20)) ? h('span', { class: 'rz' }, 'RED ZONE') : null));
         }
@@ -9918,7 +9985,9 @@ function gameCenterPage() {
     const tap = (fn, focus) => ({ role: 'button', tabindex: '0', 'data-focus': focus, onclick: fn, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } } });
     const goDrv = (n) => { S.ui.gcDrv = n >= drives.length - 1 ? null : n; S.ui.gcMore = false; render(); };
     const drvName = (x) => `${x.pos} ${x.result === 'In progress' ? 'drive in progress' : x.result}`;
-    // what the play gained, in a word where yards don't say it
+    // what the play gained, under the down and the spot (the user, 2026-12-06, picked C: a right-hand "▲ +14" read
+    // as fantasy points). Yards say "yds" and where the ball went; a word where yards don't say it. Only a loss, a
+    // turnover and a penalty wear a colour, so the coloured numbers in a row are the fantasy points.
     const gainOf = (m) => { const t = m.play_type || '';
         if (!t) return ['', ''];
         if (/no_play/.test(t) || t === 'penalty') return ['PEN', 'pen'];
@@ -9929,17 +9998,36 @@ function gameCenterPage() {
         if (/^kickoff/.test(t)) return ['kickoff', 'z'];
         if (/^(field_goal|extra_point|conversion)/.test(t)) return [m.is_scoring_play ? (/^field/.test(t) ? 'FG' : /^extra/.test(t) ? 'PAT' : '2-PT') : 'no good', 'z'];
         const y = m.yards_gained || 0;
-        return y > 0 ? [`▲ +${y}`, 'up'] : y < 0 ? [`▼ −${-y}`, 'dn'] : ['0', 'z']; };
+        // where the ball went: the yards it still had to go, less these, read from whichever side of midfield
+        const left = m.yards_to_end_zone != null && !/FUMBLES/i.test(m.description || '') ? m.yards_to_end_zone - y : null;
+        const def = m.possession === g.home ? g.away : g.home;
+        const to = left == null || left > 99 ? null : left <= 0 ? 'TD' : left === 50 ? '50' : left < 50 ? `${def} ${left}` : `${m.possession} ${100 - left}`;
+        return y > 0 ? [`${y} yds`, '', to] : y < 0 ? [`▼ ${-y} yds`, 'dn', to] : ['0 yds', 'z', to]; };
+    // What the play did to your game (the user, 2026-12-06, picked F): your starters' points on it and your
+    // opponent's, summed, and how far it moved your chance of winning, from your matchup's ledger, the same
+    // events the play log reads. A play that touched neither side is blank.
+    // A game with none of your starters nor your opponent's has nothing for the column, so it has none.
+    const myL = (() => { const mm = myMatchup(S.week); if (!mm || !mm.mine || !mm.opp || !S.myRoster || !oppR || !(myStarters.length + oppStarters.length)) return null;
+        try { return ledgerFor(S.myRoster, mm.mine, oppR, mm.opp); } catch (e) { console.warn(TAG, 'your-game ledger:', e.message); return null; } })();
+    const evBy = new Map(myL && myL.events ? myL.events.filter((e) => e.seq != null).map((e) => [`${e.g}|${e.seq}`, e]) : []);
+    const yourGame = (p) => {
+        const e = evBy.get(`${p.game_id}|${p.metadata.sequence}`); if (!e) return null;
+        let you = 0, them = 0; for (const w of e.who || []) { if (w.side === 'a') you += w.dp || 0; else them += w.dp || 0; }
+        const pt = (v) => `${v < 0 ? '−' : '+'}${fmtS(Math.abs(v))}`, dw = Math.round(e.dw * 1000) / 10;
+        return [Math.abs(you) >= 0.005 ? h('span', { class: 'me', title: `${teamName(S.myRoster)}: ${pt(you)} on this play` }, h('i', null, 'You'), ' ', pt(you)) : null,
+            Math.abs(them) >= 0.005 ? h('span', { class: 'opp', title: `${teamName(oppR)}: ${pt(them)} on this play` }, h('i', null, 'Them'), ' ', pt(them)) : null,
+            dw ? h('span', { class: `ygw ${dw > 0 ? 'up' : 'dn'}`, title: `Your chance of winning this week after the play: ${(e.w * 100).toFixed(1)}%` }, `${dw > 0 ? '▲' : '▼'} ${Math.abs(dw).toFixed(1)}%`, h('i', null, ' win')) : null];
+    };
     const playRow = (p) => {
-        const m = p.metadata, pfx = gcPlayFx(p), [gn, gc] = gainOf(m);
+        const m = p.metadata, pfx = gcPlayFx(p), [gn, gc, to] = gainOf(m);
         const goal = m.yards_to_end_zone != null && m.distance != null && m.yards_to_end_zone <= m.distance;
         const dd = m.down ? `${['', '1st', '2nd', '3rd', '4th'][m.down]} & ${goal ? 'Goal' : m.distance}` : /^conversion/.test(m.play_type || '') ? '2-PT' : /extra_point/.test(m.play_type) ? 'PAT' : '';
         const at = m.play_type && m.yard_line != null ? `${m.yard_line_territory || ''} ${m.yard_line}`.trim() : '';
         return h('div', { class: `gcplay ${m.is_scoring_play ? 'sc' : ''} ${/INTERCEPTED|FUMBLES/i.test(m.description || '') ? 'bad' : ''}` },
             h('span', { class: 'cl mono' }, `${playQuarter(m.quarter_name)} ${m.time_remaining_minutes ?? ''}:${String(m.time_remaining_seconds ?? 0).padStart(2, '0')}`),
-            h('span', { class: 'dd mono' }, dd, at ? h('em', null, at) : null),
+            h('span', { class: 'dd mono' }, dd, at ? h('em', null, at) : null, gn ? h('span', { class: `gy ${gc}`.trim() }, gn, to ? ' ' : null, to ? h('span', { class: 'to' }, `→ ${to}`) : null) : null),
             h('div', { class: 'dsw' }, h('span', { class: 'ds' }, ...gcDescNames(m.description, p, oppR)), pfx.length ? h('div', { class: 'fx' }, ...pfx.map(x => gcChip(x.pid, x.pts, oppR))) : null),
-            h('span', { class: `gn mono ${gc}` }, gn));
+            myL ? h('span', { class: 'yg mono' }, ...(yourGame(p) || [])) : null);
     };
     let pbp;
     if (!d) pbp = h('div', { class: 'card gcpbp' }, h('div', { class: 'gcpbh' }, h('h3', null, 'Play by play')), h('div', { class: 'gcnone' }, started2 ? 'No plays yet.' : `No plays yet: it kicks off ${day(g.t)} ${kick(g.t)}.`));
@@ -9947,7 +10035,7 @@ function gameCenterPage() {
         const all = d.plays.concat(d.after).sort((a, b) => (b.metadata.sequence || 0) - (a.metadata.sequence || 0)), shown = S.ui.gcMore ? all : all.slice(0, 6), [rc, rl] = resTag(d);
         const live = g.live && di === drives.length - 1 && d.result === 'In progress', head = live ? 'In progress' : d.result;
         const cell = (k, v) => h('div', { class: 'cell' }, h('span', null, k), h('b', { class: 'mono' }, v));
-        pbp = h('div', { class: 'card gcpbp' },
+        pbp = h('div', { class: `card gcpbp${myL ? '' : ' noyg'}` },
             h('div', { class: 'gcpbh' }, h('h3', null, 'Play by play'), h('span', { class: 'shm' }, 'newest first · press a drive to open it')),
             h('div', { class: 'gccg' },
                 h('div', { class: 'gcdcol' }, h('div', { class: 'gcdlh' }, `Drives · ${drives.length}`),
@@ -9962,7 +10050,8 @@ function gameCenterPage() {
                         h('div', { class: 'gcst' }, h('span', { class: 'eb' }, `${d.pos} drive · ${di + 1} of ${drives.length}`),
                             h('div', { class: 'hl', title: head }, h('span', { class: `gcrc ${live ? 'live' : rc}` }, live ? 'LIVE' : rl), head)),
                         h('div', { class: 'cells' }, cell('Plays', String(d.n)), cell('Yards', String(d.yds)), cell('Time', mmss(d.dur)), cell('Started', `${playQuarter(d.q)} ${d.start} · ${d.startYl}`))),
-                    h('div', { class: 'gccolh' }, h('span', null, 'Clock'), h('span', null, 'Down · spot'), h('span', null, 'Play · fantasy points'), h('span', { class: 'r' }, 'Gain')),
+                    h('div', { class: 'gccolh' }, h('span', null, 'Clock'), h('span', null, 'Down · spot'), h('span', null, 'Play · fantasy points'),
+                        myL ? h('span', { class: 'r', title: 'What the play did to your matchup: your points, your opponent’s, and your chance of winning' }, 'Your game') : null),
                     ...shown.map(playRow),
                     all.length > shown.length ? h('div', { class: 'gcmore' }, `${all.length - shown.length} earlier play${all.length - shown.length === 1 ? '' : 's'} in this drive · `,
                         h('button', { class: 'lnk', type: 'button', 'data-act': 'gc-more', onclick: () => { S.ui.gcMore = true; render(); } }, 'show')) : null)));
@@ -10188,6 +10277,45 @@ function setMuTab(v) { S.ui.muTab = v; try { localStorage.setItem('badgerMuTab',
 // columns: with team names from 1600px; narrower, slim (each team its avatar and score) with the play log's Score
 // now column dropped to pay for it, which at 1280 leaves Head to head's names as the League strip did. Stacked,
 // CSS hides the rail and the strip stays. All matchups at the top, your game first, the one on screen marked.
+// The right of a rail game's state line (the user, 2026-12-06, picked G): its win-chance line, small, then both
+// chances, top team first ("82–18%", the favourite's figure bright). The line is the League scoreboard's (s6Strip's
+// points), but the game so far fills its 40px, and it is zoomed — 25% to 75%, or wider once the game has gone
+// further — because on the scoreboard's 0–100 a 15-point swing is 2px here. The dashed middle is 50–50 and the dot
+// is now. Before kickoff there is only the number; a final game keeps its line and drops the number.
+function railOdds(g) {
+    const { A, B, m, o, st, L } = g;
+    if (!B) return null;
+    const fin = st.state === 'fin', hist = st.state !== 'proj' && L && L.hist && L.hist.length ? L.hist : null;
+    let spark = null;
+    if (hist) {
+        const front = Math.max(1e-9, fin ? 1 : muTimeFrac(A, m, B, o)), now = fin ? hist[hist.length - 1] : st.wX / 100;
+        const xh = L.xhist && L.xhist.length === hist.length ? L.xhist : null;
+        const R = Math.max(0.25, 1.06 * Math.max(Math.abs(now - 0.5), ...hist.map((v) => Math.abs(v - 0.5))));
+        const yOf = (v) => 50 - ((v - 0.5) / R) * 42;
+        let last = 0;
+        const pts = hist.map((v, i) => { const x = Math.min(front, Math.max(last, xh ? xh[i] : (i / Math.max(1, hist.length - 1)) * front)); last = x; return [(x / front) * 100, yOf(v)]; });
+        pts.push([100, yOf(now)]);
+        const meTop = !!(g.mine && S.myRoster && A.roster_id === S.myRoster.roster_id);
+        const mk = (tag, attrs) => { const e = document.createElementNS(SVG_NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+        const svg = mk('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+        const id = `rwg${m.matchup_id}`, defs = mk('defs', {});   // per game: the scoreboard's strips use s6g…
+        const grad = (gid, stops) => { const e = mk('linearGradient', { id: gid, gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 0, y2: 100 }); stops.forEach(([off, c]) => e.appendChild(mk('stop', { offset: off, 'stop-color': c }))); defs.appendChild(e); };
+        const up = meTop ? '32,206,184' : '91,156,245', dn = meTop ? '91,156,245' : '32,206,184';
+        if (g.mine) {
+            grad(`${id}f`, [['0', `rgba(${up},0.28)`], ['0.5', `rgba(${up},0)`], ['0.5', `rgba(${dn},0)`], ['1', `rgba(${dn},0.28)`]]);
+            grad(`${id}s`, [['0', `rgb(${up})`], ['0.5', `rgb(${up})`], ['0.5', `rgb(${dn})`], ['1', `rgb(${dn})`]]);
+        } else grad(`${id}f`, [['0', 'rgba(163,174,193,0.28)'], ['0.5', 'rgba(163,174,193,0)'], ['1', 'rgba(163,174,193,0.28)']]);
+        const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        svg.append(defs, mk('line', { x1: 0, x2: 100, y1: 50, y2: 50, class: 'rwmid' }),
+            mk('path', { d: `${d} L100,50 L0,50 Z`, fill: `url(#${id}f)` }), mk('path', { d, class: 'rwln', stroke: g.mine ? `url(#${id}s)` : '#a3aec1' }));
+        const dot = g.mine ? ((now >= 0.5) === meTop ? ' me' : ' op') : '';
+        spark = h('span', { class: 'rwsp' }, svg, h('i', { class: `rwdot${dot}`, style: `top:${yOf(now).toFixed(1)}%` }));
+    }
+    const a = st.wX, b = 100 - st.wX;
+    const num = fin ? null : h('span', { class: 'rwn', title: `Chance of winning: ${teamName(A)} ${a}%, ${teamName(B)} ${b}%` },
+        h('b', { class: a >= 50 ? 'hi' : null }, String(a)), '–', h('b', { class: b > 50 ? 'hi' : null }, String(b)), '%');
+    return spark || num ? h('span', { class: 'rwp' }, spark, num) : null;
+}
 function muRail(games, viewId) {
     const cell = (g) => {
         const st = g.st, pre = st.state === 'proj', on = viewId != null && g.m.matchup_id === viewId, go = () => openGame(g);
@@ -10198,7 +10326,9 @@ function muRail(games, viewId) {
             title: `${g.A ? teamName(g.A) : ''} ${fmtS(st.vX)} v ${g.B ? teamName(g.B) : 'Bye'} ${g.B ? fmtS(st.vY) : ''}${pct ? ` · ${pct}` : ''} · ${on ? 'on screen' : 'open this matchup'}`,
             onclick: (e) => { e.stopPropagation(); go(); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } },
             line(g.A, st.vX, !pre && st.vX >= st.vY), line(g.B, st.vY, !pre && st.vY > st.vX),
-            h('div', { class: 'rms mono' }, st.state === 'live' ? h('span', { class: 'lv' }, '● LIVE') : muTag(st), pct ? h('span', { class: 'rpc' }, ` · ${pct}`) : null));
+            // between windows "10 TO PLAY" would not fit beside the line and the number in 160px: "10 LEFT", the rest in the tip
+            h('div', { class: 'rms mono' }, st.state === 'live' ? h('span', { class: 'rst lv' }, '● LIVE')
+                : st.state === 'idle' ? h('span', { class: 'rst', title: `${st.leftN} starters still to play` }, `${st.leftN} LEFT`) : h('span', { class: 'rst' }, muTag(st)), railOdds(g)));
     };
     const mine = games.filter((g) => g.mine), rest = games.filter((g) => !g.mine);
     return h('div', { class: 'card murail' },
@@ -11826,7 +11956,11 @@ function chatDrawer() {
         return p.name.toLowerCase().startsWith(q) || (p.team && p.team.toLowerCase().split(/\s+/).some(w => w.startsWith(q))) || (q.length >= 3 && p.team.toLowerCase().includes(q));
     }).slice(0, 6);
     const idx = Math.min(Math.max(0, S.ui.mentionIdx || 0), Math.max(0, matches.length - 1));
-    const grow = (el) => { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 104)}px`; };
+    // The box grows with the message to 104px, then scrolls inside. Every render rebuilds it (the live
+    // scores redraw every few seconds during games, and so does each message pushed in), so it remembers
+    // its height, and its scroll rides data-keep: a rebuilt box used to open one line tall at the top of
+    // the message, and re-reading a long message before sending it kept jumping back to its first line.
+    const grow = (el) => { const st = el.scrollTop; el.style.height = 'auto'; const ht = Math.min(el.scrollHeight, 104); el.style.height = `${ht}px`; el.scrollTop = st; (S.ui.draftH = S.ui.draftH || {})[cid] = ht; };
     const pick = (name) => {
         const el = $('[data-focus="chat-composer"]'); if (!el) return;
         const pos = el.selectionStart, before = el.value.slice(0, pos), after = el.value.slice(pos);
@@ -11837,7 +11971,8 @@ function chatDrawer() {
         const again = $('[data-focus="chat-composer"]'); if (again) { again.focus(); again.setSelectionRange(nb.length, nb.length); grow(again); }
     };
     const input = h('textarea', {
-        class: 'txt', rows: 1, 'data-focus': 'chat-composer', 'aria-label': convoIsLeague() ? 'Message the league' : `Message ${convoTitle(conv)}`,
+        class: 'txt', rows: 1, 'data-focus': 'chat-composer', 'data-keep': `chat-composer-${cid}`, 'aria-label': convoIsLeague() ? 'Message the league' : `Message ${convoTitle(conv)}`,
+        style: S.ui.draftH && S.ui.draftH[cid] && S.ui.drafts[cid] ? `height:${S.ui.draftH[cid]}px` : null,
         placeholder: convoIsLeague() ? 'Message the league…' : `Message ${convoTitle(conv)}…`,
         oninput: (e) => {
             S.ui.drafts[cid] = e.target.value; grow(e.target);
