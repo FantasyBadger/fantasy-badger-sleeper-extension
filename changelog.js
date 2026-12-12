@@ -7,6 +7,16 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.12.12', when: 'December 12, 2026', title: 'The playoff race, and the last four weeks as they were',
+        items: [
+            'Home has a <b>Playoff race</b> card: what your team needs to get in, win your division or earn a bye, in plain lines, with a small grid of how your game and the other game that matters most could end. Your division follows; <b>Whole league</b> opens the rest. Before the last week it gives each team’s magic numbers instead, and who to root for.',
+            'The player card has a <b>History</b> tab: the teams he has been on this season, week by week, and every move, drafted, claimed, added, dropped or traded, with the team and the date. <b>News & moves</b> is now just <b>News</b>.',
+            '<b>Last 4 weeks</b> now means the last four weeks of the NFL season, not a player’s last four games. A game he missed counts as 0 and his bye is left out, so a player back from a month on the sidelines no longer reads like his old self. <b>2 of 4</b> under his points says how many of his team’s games he played.',
+            'Under Last 4 weeks, Players and your roster have a <b>Weeks</b> column: his four weeks as four small bars, with a line at his points per game, so you can see whether one big week is holding his average up. A dashed box is a game he missed; a dot is his bye.',
+            'League › <b>Standings</b>: click any column’s header to sort the table by it, and again for lowest first. Click <b>Team</b> to go back to the standings order.',
+        ],
+    },
+    {
         v: '2026.12.6', when: 'December 6, 2026', title: 'Who has the ball, and what each play did to your game',
         items: [
             'In <b>NFL games</b>, the list of games shows a football beside the team with the ball and the time left in the quarter, and under it the down, or <b>Kickoff</b>, with <b>RED ZONE</b> inside the 20. The field over the play by play uses the same football.',
