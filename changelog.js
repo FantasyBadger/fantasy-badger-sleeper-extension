@@ -7,6 +7,19 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.12.14', when: 'December 14, 2026', title: 'The playoffs as a bracket, and each player’s run of opponents',
+        items: [
+            'League › Standings › <b>Playoffs</b> can show the playoffs as a bracket: pick <b>As: Bracket</b>. Before the regular season ends it is drawn from the current seeds, or from the standings as projected; after it, from Sleeper’s own bracket. Each game goes to the side projected to score more, all the way to a projected champion, with each side’s chance of winning beside it and every team’s chance of the title on the right.',
+            'Click a team in the bracket to pick it to win, and the rounds after follow; click it again to take the pick back. Where your league re-seeds each round, the bracket says so, and why each re-seeded game is paired the way it is.',
+            '<b>Rest of season</b> now ends at your league’s championship week, not the NFL’s week 18, everywhere it is used. Players › Proj has a <b>Playoffs</b> period: the playoff weeks still to come, added up.',
+            'Under Proj over more than one week, such as Playoffs or Rest of season, the <b>Opp</b> column shows each of those weeks: the opponent, and how it ranks against his position this season, a game (1st gives up the fewest). Click the header to sort by the softest run. Over more than four weeks it becomes a strip, with how many of the games are tough and how many soft.',
+            'The player card’s <b>Opp</b> column gives each opponent’s rank against his position, and the weeks ahead say <b>tough</b> or <b>soft</b> in words.',
+            'Adding or claiming a player with a full roster no longer picks who to drop for you: the drop starts empty until you choose.',
+            'League › Standings › <b>Points</b> starts with <b>PF</b>, every point your team has scored this season. The column that was <b>σ</b> is now called <b>Spread</b>.',
+            'A player who is Out this week now counts in his team’s projections for the weeks after it, when Sleeper projects him to play. Only injured reserve, PUP or a suspension still leaves him out.',
+        ],
+    },
+    {
         v: '2026.12.12', when: 'December 12, 2026', title: 'The playoff race, and the last four weeks as they were',
         items: [
             'Home has a <b>Playoff race</b> card: what your team needs to get in, win your division or earn a bye, in plain lines, with a small grid of how your game and the other game that matters most could end. Your division follows; <b>Whole league</b> opens the rest. Before the last week it gives each team’s magic numbers instead, and who to root for.',
