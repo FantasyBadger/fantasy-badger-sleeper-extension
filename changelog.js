@@ -7,6 +7,21 @@
 // say adds none and rides under the latest one.
 globalThis.BADGER_NOTES = [
     {
+        v: '2026.12.20', when: 'December 20, 2026', title: 'Playoff byes, both brackets beside the scoreboard, and every D/ST point explained',
+        items: [
+            'A team on a playoff bye no longer shows as playing another team on a bye. On your bye week the Scoreboard says where the bye takes you, your seed, that this week’s points don’t count, and who your next game could be against, down to which results decide it.',
+            'In the playoffs, the <b>Matchups</b> list beside the scoreboard splits the games into the <b>Playoffs</b> and the <b>Toilet Bowl</b> (or Consolation), with the round, each team’s seed, the placement games and each bye on one line.',
+            'Opponent ranks are now counted in your league’s scoring from week 5, so a league that scores a D/ST’s tackles for loss or three-and-outs ranks defenses by them too. Point at a rank, on the Scoreboard, your roster, the player card or the <b>Opp</b> weeks, for what is behind it: where it sits among all 32 teams, what it gives up a game against the average, how far under or over their usual its opponents score, and what that leaves for this player.',
+            'A D/ST’s points now read in two parts: <b>plays</b> (sacks, takeaways, tackles for loss and the like) and <b>allowed</b> (the points and yards it gave up). Point at them for every stat with its points, adding up to the total.',
+            'In the play log, a D/ST’s play names the team that had the ball and says what scored: <b>Forced fumble +1 · Fumble recovered +1</b>.',
+            'The game view lists each team’s D/ST with its players. The play by play keeps one height, with the drive’s plays scrolling inside it.',
+            'League › Standings › <b>Record</b> has a <b>Streak</b> column after W–L: each team’s run of wins or losses. Click its header to sort by it.',
+            'The week lists name each playoff round beside its weeks, and the weeks with no league game. They open on your week, and once your bye is certain they say so.',
+            'Home’s standings card puts your playoff race in one line on top, with who to root for, and the whole race has its own <b>Playoff race</b> tab, so the standings and schedule are no longer pushed down the page.',
+            'The bracket no longer breaks team names mid-word in a narrow window, and puts the title chances under the bracket when it runs out of room.',
+        ],
+    },
+    {
         v: '2026.12.14', when: 'December 14, 2026', title: 'The playoffs as a bracket, and each player’s run of opponents',
         items: [
             'League › Standings › <b>Playoffs</b> can show the playoffs as a bracket: pick <b>As: Bracket</b>. Before the regular season ends it is drawn from the current seeds, or from the standings as projected; after it, from Sleeper’s own bracket. Each game goes to the side projected to score more, all the way to a projected champion, with each side’s chance of winning beside it and every team’s chance of the title on the right.',

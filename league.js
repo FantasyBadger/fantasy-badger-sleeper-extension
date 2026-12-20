@@ -1432,7 +1432,7 @@ function render() {
     // the header it was pointing at is about to be rebuilt; on a live Sunday that
     // is every few seconds, so the tooltip comes back on the rebuilt header if
     // the pointer is still on it
-    const tipWas = tipFor ? { tip: tipFor.dataset.tip, pos: tipFor.dataset.pos, cell: tipFor.dataset.say != null } : null;
+    const tipWas = tipFor ? { tip: tipFor.dataset.tip, pos: tipFor.dataset.pos, cell: tipFor.dataset.say != null, opp: tipFor.dataset.opp, dst: tipFor.dataset.dst } : null;
     tipHide();
     // Inner scroll containers are rebuilt on every render; remember where they were.
     // Both axes. Only scrollTop was kept, so sorting the Players table — a
@@ -1456,10 +1456,10 @@ function render() {
     if (S.ui.report) { try { app.append(reportModal(S.ui.report)); } catch (e) { console.error(TAG, 'report:', e); S.ui.report = null; } }
     if (S.ui.sel) app.append(playerModal(S.ui.sel));
     root.scrollTop = scrollY;
-    for (const el of $$('[data-keep]')) { const k = kept[el.dataset.keep]; if (k) { el.scrollTop = k.top; el.scrollLeft = k.left; } }
+    for (const el of $$('[data-keep]')) { const k = kept[el.dataset.keep]; if (k) { el.scrollTop = k.top; el.scrollLeft = k.left; } else if (el.hasAttribute('data-anchor')) pdAnchor(el); }
     // a box that scrolls inside (the chat composer) stays where you were reading in it: putting the caret back must not move it
     if (focusKey && (caret || kbdNav)) { const el = $(`[data-focus="${focusKey}"]`); if (el) { const st = el.scrollTop; el.focus({ preventScroll: true }); if (caret && typeof el.setSelectionRange === 'function') try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text field */ } if (el.tagName === 'TEXTAREA') el.scrollTop = st; } }
-    if (tipWas && tipX >= 0) { const under = shadow.elementFromPoint(tipX, tipY), again = under && under.closest ? under.closest('[data-tip], [data-say]') : null; if (again && (tipWas.cell ? again.dataset.say != null : again.dataset.tip === tipWas.tip)) tipShow(again); }
+    if (tipWas && tipX >= 0) { const under = shadow.elementFromPoint(tipX, tipY), again = under && under.closest ? under.closest('[data-tip], [data-say], [data-opp], [data-dst]') : null; if (again && (tipWas.dst != null ? again.dataset.dst === tipWas.dst : tipWas.opp != null ? again.dataset.opp === tipWas.opp : tipWas.cell ? again.dataset.say != null : again.dataset.tip === tipWas.tip)) tipShow(again); }
     syncBar();
     syncPanes();
 }
@@ -1655,12 +1655,50 @@ function setWeek(w) { S.ui.weekPicked = true; S.week = Math.max(1, Math.min(18, 
 // week. Weeks of the live season, and — since a past season is also a when —
 // the archive at the foot of the same list. A past season, once open, walks
 // its own weeks on its own page.
-// A week list that opens on the week you are looking at. scrollTop rather than
-// scrollIntoView: the latter would scroll the page behind the menu too.
-function pdScroll(rows) {
-    const el = h('div', { class: 'pdscroll' }, ...rows);
-    setTimeout(() => { const on = el.querySelector('.mi.on'), top = on ? on.offsetTop - el.offsetTop : 0;   // its place in this list, not in the whole menu
-        if (on && top + on.offsetHeight > el.clientHeight) el.scrollTop = top - el.clientHeight / 2 + on.offsetHeight / 2; }, 0);
+// A week list opens with the week you are looking at on top, or the current week when no single week is picked (the
+// user, 2026-12-14: "it's annoying to scroll to week 15 when its week 14 right now"). Only when it opens: redrawn
+// while open, it keeps where you scrolled it (data-keep). scrollTop rather than scrollIntoView: the latter would
+// scroll the page behind the menu too.
+function pdScroll(rows, key) { return h('div', { class: 'pdscroll', 'data-keep': key, 'data-anchor': '' }, ...rows); }
+function pdAnchor(el) {   // render calls this once the page is in place, for a list it did not just put back where it was
+    const on = el.querySelector('.mi.on') || el.querySelector('.mi[data-cur]');
+    if (on) el.scrollTop = on.offsetTop - el.offsetTop;   // its place in this list, not in the whole menu
+}
+// A week in the week lists (the user, 2026-12-14, picked A: "indicate playoff rounds/weeks and weeks where there's no
+// fantasy league game"): the note beside it says the current week, the playoff round, or that the league has no game,
+// and pointing at it says it in full. `mi` is the list's own row maker.
+function weekNote(w, bye) {
+    const R = playoffRounds(), end = fantasyEnd(), cur = w === S.curWeek;
+    let rd = null;
+    (R || []).forEach((ws, ri) => { const k = ws.indexOf(w); if (k < 0) return;
+        rd = { ri, nm: ri === R.length - 1 ? 'final' : ri === R.length - 2 ? 'semifinals' : `round ${ri + 1}`, part: ws.length > 1 ? `${k + 1} of ${ws.length}` : '' }; });
+    const none = !!R && w > end, yours = !!(rd && rd.ri === 0 && bye && bye.sure);   // your bye, once it is certain
+    const note = yours ? [`${cur ? 'current' : rd.nm} \u00b7 `, h('span', { class: 'teal' }, 'your bye')]
+        : rd ? (cur ? `current \u00b7 ${rd.nm}` : `${rd.nm}${rd.part ? `, ${rd.part}` : ''}`) : none ? 'no league game' : cur ? 'current' : '';
+    const byeTip = !(rd && rd.ri === 0 && bye) ? '' : bye.sure ? ` You have a bye${bye.how}.` : bye.open ? ` A bye is still open for you: ${bye.byes === 1 ? 'the top seed gets one' : `the top ${bye.byes} seeds get one`}.` : '';
+    const tip = rd ? `Week ${w}: ${rd.nm === 'final' ? 'the final' : rd.nm === 'semifinals' ? 'the semifinals' : `playoffs, ${rd.nm}`}${rd.part ? `, week ${rd.part}` : ''}${cur ? ' (the current week)' : ''}.${byeTip}`
+        : none ? `Week ${w}: no league game. The final is week ${end}; the stats are the NFL\u2019s.` : null;
+    return { note, tip, po: !!rd, none };
+}
+// Your round-1 bye, named only once it is certain (the user, 2026-12-14, picked A): clinched on the weeks already final
+// (the strict magic numbers), or in Sleeper's own bracket once the regular season is over. `open`: still in reach, which
+// only the hover says. Worked out once per list, not per week.
+function myBye() {
+    const R = playoffRounds(), me = S.myRoster ? S.myRoster.roster_id : null; if (!R || me == null || !S.rosters) return null;
+    const byes = 2 ** R.length - Math.min(((S.league || {}).settings || {}).playoff_teams || 6, S.rosters.length); if (byes <= 0) return null;
+    if (S.curWeek > regSeasonEnd()) {
+        const wb = (poBracketData() || {}).data; if (!wb) return null;
+        const sure = wb.some((g) => g.r === 2 && (g.p == null || g.p === 1) && ((g.t1 === me && !(g.t1_from || {}).w) || (g.t2 === me && !(g.t2_from || {}).w)));
+        return { sure, open: false, byes, how: ' in Sleeper\u2019s bracket' };
+    }
+    const c = (clinchNumbers(null, { more: true, only: [me] }) || new Map()).get(me);
+    if (!c) return null;
+    const sure = c.kBye === 0 || !!c.bye;
+    return { sure, open: !sure && !!c.byeAlive, byes, how: ': clinched' };
+}
+function weekMi(mi, w, on, fn, bye) {
+    const n = weekNote(w, bye), el = mi(`Week ${w}`, n.note, on, false, fn);
+    if (n.po) el.classList.add('po'); if (n.none) el.classList.add('nolg'); if (n.tip) el.title = n.tip; if (w === S.curWeek) el.dataset.cur = '';
     return el;
 }
 function weekDropdown() {
@@ -1680,7 +1718,7 @@ function weekDropdown() {
             mi('Current week', `wk ${S.curWeek}`, S.week === S.curWeek, false, () => pick(S.curWeek)),
             mi('Next week', S.curWeek < LAST_WEEK ? `wk ${S.curWeek + 1}` : '—', S.week === S.curWeek + 1, !(S.curWeek < LAST_WEEK), () => pick(S.curWeek + 1))),
         h('div', { class: 'pdhd' }, 'ALL WEEKS'),
-        pdScroll(Array.from({ length: LAST_WEEK }, (_, i) => i + 1).map(w => mi(`Week ${w}`, w === S.curWeek ? 'current' : '', S.week === w, false, () => pick(w)))),
+        (() => { const bye = myBye(); return pdScroll(Array.from({ length: LAST_WEEK }, (_, i) => i + 1).map(w => weekMi(mi, w, S.week === w, () => pick(w), bye)), 'wkdd-weeks'); })(),
         seasonRows.length ? h('div', { class: 'pdhd tp' }, 'PAST SEASONS') : null,
         ...seasonRows) : null;
     return h('div', { class: 'pdd', onclick: (e) => e.stopPropagation() },
@@ -2635,7 +2673,7 @@ function vaultPage() {
             const ms = S.matchups[w] || [];
             let R = V.ui.matchupRoster ? rosterById(V.ui.matchupRoster) : (S.myRoster && ms.some(m2 => m2.roster_id === S.myRoster.roster_id) ? S.myRoster : rosterById(ms[0] && ms[0].roster_id));
             const a2 = R ? ms.find(m2 => m2.roster_id === R.roster_id) : null;
-            const b2 = a2 ? ms.find(m2 => m2.matchup_id === a2.matchup_id && m2.roster_id !== a2.roster_id) : null;
+            const b2 = a2 ? oppRow(ms, a2) : null;
             const B = b2 ? rosterById(b2.roster_id) : null;
             card.append(h('div', { style: 'margin-top:10px' }, matchupTiles(a2 && a2.matchup_id, (rid) => { V.ui.matchupRoster = rid; render(); })));
             if (a2 && R) page.append(matchupHeader(R, false));
@@ -2785,8 +2823,8 @@ function ledgerBody() {
 function pageHome() {
     const page = h('div', { class: 'page home2' });
     const bot = homeBottomCard();
-    if ((S.ui.homeBot || 'standings') === 'ledger') page.append(doBanner(), h('div', { class: 'hleft' }, homeTopCard(), pzCard()), pulseCard(), bot);
-    else page.append(doBanner(), h('div', { class: 'hleft' }, homeTopCard(), pzCard(), bot), pulseCard());
+    if ((S.ui.homeBot || 'standings') === 'ledger') page.append(doBanner(), h('div', { class: 'hleft' }, homeTopCard()), pulseCard(), bot);
+    else page.append(doBanner(), h('div', { class: 'hleft' }, homeTopCard(), bot), pulseCard());
     return page;
 }
 // ── the DO line ──────────────────────────────────────────────────────────────
@@ -3128,15 +3166,19 @@ function homeBottomCard() {
     const ledgerOK = S.curWeek > regSeasonEnd() || S.ledgerForce;
     let tab = S.ui.homeBot || 'standings';
     if (tab === 'ledger' && !ledgerOK) tab = 'standings';
-    const tabs = [['standings', 'Standings'], ['schedule', 'Schedule']];
+    const Z = pzRace();   // the playoff race, while there is one: a tab of its own, and your line on top of Standings
+    if (tab === 'race' && !Z) tab = 'standings';
+    const tabs = [['standings', 'Standings'], ...(Z ? [['race', 'Playoff race']] : []), ['schedule', 'Schedule']];
     if (ledgerOK) tabs.push(['ledger', '\u{1F4D2} Ledger']);
     const card = h('div', { class: 'card' + (tab === 'ledger' ? ' hb' : '') });
     card.append(h('div', { class: 'card-h' + (tab === 'schedule' ? ' schh' : '') },
         h('div', { class: 'tabs' }, ...tabs.map(([k, tt]) => h('span', { class: k === tab ? 'on' : '', onclick: () => { S.ui.homeBot = k; if (k === 'schedule') loadSeasonMatchups(); render(); } }, tt))),
         tab === 'ledger' ? h('span', { class: 'dim', style: 'font-size:12px' }, 'regular season, settled with numbers') : null,
         tab === 'standings' ? liveSwitch('homelive') : null,
+        tab === 'race' ? Z.label : null,
         tab === 'schedule' ? schedPicker() : null));
-    if (tab === 'standings') card.append(...poLine(), standingsTable(true));
+    if (tab === 'standings') card.append(...(Z ? [pzTopLine(Z)] : poLine()), standingsTable(true));
+    else if (tab === 'race') card.append(pzBody(Z));
     else if (tab === 'ledger') card.append(ledgerBody());
     else card.append(scheduleTable(schedTeam()));
     return card;
@@ -3462,21 +3504,32 @@ function pzFoldOpen() {
     if (S.ui.pzOpen != null) return S.ui.pzOpen;
     try { return localStorage.getItem('badgerRaceLeague') === 'open'; } catch (e) { return false; }
 }
-function pzCard() {
+// The race sits in Home's bottom card (the user, 2026-12-14: "it should not push the standings/schedule down so damn
+// far"; picked C): your line, and whom to root for, on top of Standings, and the whole race in a Playoff race tab beside
+// it. Your line takes the place of the playoff-odds line while the race is on.
+function pzRace() {
     const when = pzWhen(); if (!when) return null;
-    const card = h('div', { class: 'card pz' }, h('div', { class: 'card-h' }, h('h3', null, 'Playoff race'),
-        h('span', { class: 'pzlab', title: when.live ? `The standings switch is on: week ${when.W} counts ${liveWeekProjects() ? 'as it is projected to finish' : 'as it stands'}, and the race starts from week ${when.start}` : null },
-            `Week ${when.start} of ${when.end}${when.live ? ` · week ${when.W} ${liveWord()}` : ''}`)));
-    const D = pzModel(when);
-    if (!D) { card.append(h('div', { class: 'pzwait dim' }, 'Working out the race…')); return card; }
+    const label = h('span', { class: 'pzlab', style: 'margin-left:auto', title: when.live ? `The standings switch is on: week ${when.W} counts ${liveWeekProjects() ? 'as it is projected to finish' : 'as it stands'}, and the race starts from week ${when.start}` : null },
+        `Week ${when.start} of ${when.end}${when.live ? ` · week ${when.W} ${liveWord()}` : ''}`);
+    const D = pzModel(when); if (!D) return { when, label, D: null };
     const open = pzFoldOpen();
-    const parts = D.mode === 'final' ? pzFinalParts(D, open) : pzNumberParts(D, open);
-    card.append(...[...parts.top,
+    return { when, label, D, open, parts: D.mode === 'final' ? pzFinalParts(D, open) : pzNumberParts(D, open) };
+}
+// the Playoff race tab
+function pzBody(Z) {
+    if (!Z.D) return h('div', { class: 'pz' }, h('div', { class: 'pzwait dim' }, 'Working out the race…'));
+    const { D, open, parts } = Z;
+    return h('div', { class: 'pz' }, ...[...parts.top,
         D.groups.some((g) => g.rids.length) ? h('button', { class: 'lnk pzfold', type: 'button', 'aria-expanded': String(open), 'data-focus': 'pz-fold',
             onclick: () => { S.ui.pzOpen = !open; try { localStorage.setItem('badgerRaceLeague', S.ui.pzOpen ? 'open' : 'closed'); } catch (e) { /* this visit only */ } render(); } },
             foldCaret(open), 'Whole league') : null,
         open ? h('div', { class: 'pzleague' }, ...parts.league) : null].filter(Boolean));
-    return card;
+}
+// your line on top of Standings, and the way into the tab
+function pzTopLine(Z) {
+    const go = h('button', { class: 'lnk', type: 'button', 'data-focus': 'pz-go', onclick: () => { S.ui.homeBot = 'race'; render(); } }, 'The race \u2192');
+    if (!Z.D) return h('div', { class: 'pzline' }, h('span', { class: 'dim' }, 'Working out the race…'), go);
+    return h('div', { class: 'pzline pz' }, h('span', { class: 'pzls' }, ...Z.parts.sum), Z.parts.root, go);
 }
 // The last week: you, your division (each team's lines beside a small grid on your two games), the rest of the
 // league on its own two games.
@@ -3511,7 +3564,7 @@ function pzFinalParts(D, open) {
         const gl = (a) => { const x = wk[a.g], f = a.aFirst ? x.a : x.b, s = a.aFirst ? x.b : x.a; return `${teamName(rosterById(f))} v ${teamName(rosterById(s))}`; };
         return [pzDivHead(g.name, has ? `each grid: ${gl(a2[0])} across, ${gl(a2[1])} down` : null), ...rows(g.rids, has ? a2 : null)];
     });
-    return { top, league };
+    return { top, league, sum, root };
 }
 // Before the last week: magic numbers. Yours in words, then a grid of your numbers after this week's two games that
 // matter to you, and each division team's number line beside its small grid of the same.
@@ -3559,6 +3612,7 @@ function pzNumberParts(D, open) {
     }
     if (D.hasBye && !same) lines.push(sc('Bye', 'bye', c.kBye === 0 ? ['Clinched.'] : c.kBye != null ? [pips(c.kBye, left), ` ${pzCap([pzWin(c.kBye, left)])[0]} for a bye.`] : !c.byeAlive ? ['Out of reach.'] : ['Needs help.']));
     // whom to root for: the result of the grid's second game never worse for you, win or lose, and better somewhere
+    let rootEl = null;
     if (cells) {
         const better = (x, y) => { const a = val(x), b = val(y); return a.every((v, i) => v <= b[i]) && a.some((v, i) => v < b[i]); };
         const notWorse = (x, y) => val(x).every((v, i) => v <= val(y)[i]);
@@ -3571,7 +3625,7 @@ function pzNumberParts(D, open) {
                 : x.kBye != null && x.kBye !== y.kBye ? (x.kBye === 0 ? [1, 'the bye is yours'] : [0, `${pzWin(x.kBye, x.left)} for a bye`]) : null;
             const opp = teamName(rosterById(wk[own].a === me ? wk[own].b : wk[own].a));
             const then = !d ? null : j === 0 ? `beat ${opp} too${d[0] ? ' and' : ', then'} ${d[1]}` : `${d[0] ? '' : 'then '}${d[1]} even if you lose`;
-            lines.push(pzRootEl(aw ? kg.a : kg.b, aw ? kg.b : kg.a, then));
+            rootEl = pzRootEl(aw ? kg.a : kg.b, aw ? kg.b : kg.a, then); lines.push(rootEl);
         }
     }
     // your grid: your numbers after each way the two games go
@@ -3608,7 +3662,7 @@ function pzNumberParts(D, open) {
     const top = [you, pzDivHead(D.hasDiv ? D.divName(D.myDiv) : 'Nearest you', minis.some(Boolean) ? 'each small grid: its magic number after this week, laid out like yours' : D.hasDiv ? 'your division' : null),
         ...D.mates.map((X, i) => pzRow(D, X, numLine(X), minis[i]))];
     const league = !open ? [] : D.groups.filter((g) => g.rids.length).flatMap((g) => [pzDivHead(g.name, null), ...g.rids.map((X) => pzRow(D, X, numLine(X), null))]);
-    return { top, league };
+    return { top, league, sum, root: rootEl };
 }
 function regSeasonEnd() { return Math.min(LAST_WEEK, (((S.league || {}).settings || {}).playoff_week_start || LAST_WEEK + 1) - 1); }
 // The league's playoff rounds, each the week or two it is played: six teams from
@@ -3650,7 +3704,7 @@ function scheduleTable(my) {
         let oppEl = h('span', { class: 'dim' }, ms ? 'bye' : '…'), resEl = h('span', { class: 'dim' }, '—');
         if (ms) {
             const mine = ms.find(m => m.roster_id === my.roster_id);
-            const opp = mine ? ms.find(m => m.matchup_id === mine.matchup_id && m.roster_id !== mine.roster_id) : null;
+            const opp = mine ? oppRow(ms, mine) : null;
             if (opp) {
                 const R = rosterById(opp.roster_id), you = opp.roster_id === me;
                 const myDiv = (my.settings || {}).division || 0, oDiv = R ? ((R.settings || {}).division || 0) : 0;
@@ -4022,11 +4076,15 @@ function pulseCard() {
             tab === 'txns' ? h('span', { class: 'lnk', onclick: () => { S.ui.pulseSeason = !S.ui.pulseSeason; if (S.ui.pulseSeason) { const jobs = []; for (let i = 1; i <= S.curWeek; i++) jobs.push(loadTxns(i)); Promise.all(jobs).then(render); } render(); } }, S.ui.pulseSeason ? 'this week ←' : 'season →') : null),
         seg, mutedLine, tab === 'inj' ? injuryFeed(scope) : feed);
 }
+// A team's opponent in a week's rows. Two rows are one game only when Sleeper gave them a matchup id: in the playoffs
+// a team with a bye, or one with no game left, has none (null), and two of those are not a pair. Comparing the ids
+// straight paired them: week 15 of 2026 had the 1 seed, on a bye, "playing" the 11th team, also on one.
+function oppRow(ms, m) { return m && m.matchup_id != null ? (ms || []).find((z) => z.matchup_id === m.matchup_id && z.roster_id !== m.roster_id) || null : null; }
+const sameGame = (x, y) => !!x && !!y && x.matchup_id != null && x.matchup_id === y.matchup_id;
 function myMatchup(week) {
     const ms = S.matchups[week] || []; const my = S.myRoster; if (!my) return null;
     const mine = ms.find(m => m.roster_id === my.roster_id); if (!mine) return null;
-    const opp = ms.find(m => m.matchup_id === mine.matchup_id && m.roster_id !== my.roster_id);
-    return { mine, opp: opp || null };
+    return { mine, opp: oppRow(ms, mine) };
 }
 // ── Sleeper's win probability ────────────────────────────────────────────────
 // The number beside their bar is not each side's share of the points — that is
@@ -4263,6 +4321,8 @@ function defSettled(pid) {
 // Replay the week and keep, for every play that touched a starter, what it was
 // worth and what it did to the odds.
 function buildLedger(A, a, B, b) {
+    // what one play added to a running stat line (a D/ST's row says what scored)
+    const statDiff = (now, was) => { const out = {}; for (const k in now) { const d = (now[k] || 0) - ((was && was[k]) || 0); if (d) out[k] = d; } return out; };
     const rec = S.plays[S.week];
     if (!rec || !rec.list || !rec.list.length || !A) return null;
     // What the replay reads beyond the plays is part of what it IS: a ledger built
@@ -4361,17 +4421,17 @@ function buildLedger(A, a, B, b) {
         // without this an interception that scored nothing gets blamed for the
         // sixteen points of drift that the previous three minutes caused.
         const wPre = odds();
-        const touched = new Set(), before = {};
+        const touched = new Set(), before = {}, stWas = {};   // stWas: a D/ST's stats before the play, so its row can say what scored
         const rows = playStatsOf(p);
         for (const ps of rows) {   // a started player's row, a started D/ST's own team row among them
             const pid = ps.player_id, st = ps.stats || {};
             if (!sides.has(pid)) continue;
-            if (!(pid in before)) before[pid] = ptsOf(pid); touched.add(pid);
+            if (!(pid in before)) { before[pid] = ptsOf(pid); stWas[pid] = Object.assign({}, acc[pid]); } touched.add(pid);
             for (const k in st) if (typeof st[k] === 'number') acc[pid][k] = (acc[pid][k] || 0) + st[k];
         }
         for (const [dTeam, k, v] of defCredits(rows, md)) {   // and what the players' rows gave a started defence
             if (!sides.has(dTeam)) continue;
-            if (!(dTeam in before)) before[dTeam] = ptsOf(dTeam);
+            if (!(dTeam in before)) { before[dTeam] = ptsOf(dTeam); stWas[dTeam] = Object.assign({}, acc[dTeam]); }
             touched.add(dTeam);
             acc[dTeam][k] = (acc[dTeam][k] || 0) + v;
         }
@@ -4387,7 +4447,9 @@ function buildLedger(A, a, B, b) {
             for (const pid of stA.concat(stB)) { if (!pid || pid === '0') continue; const f = fracLeft(pid); if (f > open) { open = f; openG = gameOfTeam[teamOf(pid)] ?? null; } }
             if (Math.abs(dw) >= 0.002 || Math.abs(dp) >= 0.05 || sweat) events.push({
                 t: p.time, seq: md.sequence, x: consumed(), w, dw, dp, g: p.game_id, open, openG, ta: totalFor(stA), tb: totalFor(stB), sa: scoreFor(stA), sb: scoreFor(stB),
-                who: [...touched].map(pid => ({ pid, side: sides.get(pid), dp: ptsOf(pid) - before[pid], tot: ptsOf(pid), st: Object.assign({}, acc[pid]) })),
+                who: [...touched].map(pid => ({ pid, side: sides.get(pid), dp: ptsOf(pid) - before[pid], tot: ptsOf(pid), st: Object.assign({}, acc[pid]),
+                    add: stWas[pid] && ppos(pid) === 'DEF' ? statDiff(acc[pid], stWas[pid]) : null })),
+                pos: md.possession || null,
                 side: [...touched].some(pid => sides.get(pid) === 'a') ? 'a' : 'b',
                 desc: (md.fantasy_description || md.description || '').slice(0, 220),
                 q: md.quarter_name, clk: `${md.time_remaining_minutes != null ? md.time_remaining_minutes : ''}:${String(md.time_remaining_seconds || 0).padStart(2, '0')}`,
@@ -4536,7 +4598,7 @@ function playLog(A, a, B, b) {
     const seg = (k, txt, cls) => h('span', { class: `${ui.logSide === k ? 'on' : ''} ${cls || ''}`, title: k === 'all' ? null : (k === 'a' ? nmA : nmB), onclick: () => { ui.logSide = k; render(); } }, txt);
     const sideLab = (R, nm) => [R ? avatarEl(R, 'xs') : null, h('span', { class: 'lnm' }, nm)];
     const head = h('div', { class: 'card-h' }, h('h3', null, 'Play log'),
-        h('div', { style: 'margin-left:auto;display:flex;gap:7px;align-items:center' },
+        h('div', { class: 'lctl' },
             h('div', { class: 'seg lseg' }, seg('all', 'All'), seg('a', sideLab(A, nmA), 'sa'), seg('b', sideLab(B, nmB), 'sb')),
             h('span', { class: `tog${ui.logBig ? ' on' : ''}`, title: `Only plays worth at least ${Math.round(BIG_WP * 100)} points of win probability or ${BIG_PTS} fantasy points`, onclick: () => { ui.logBig = !ui.logBig; render(); } }, '\u2605 Big swings')));
     if (!L) return h('div', { class: 'card plcard' }, head, h('div', { class: 'empty', style: 'flex:1;display:flex;align-items:center;justify-content:center' }, rec ? 'Nothing has been played yet this week.' : `Reading every play of week ${S.week} from Sleeper \u2014 a few seconds the first time, instant after`));
@@ -4580,7 +4642,8 @@ function playLog(A, a, B, b) {
             h('span', { class: `wl b${gainA ? ' lose' : ''}` }, `${pBr.toFixed(1)}%`, moved ? sw(-v) : null));
     };
     // What the scorer has done so far this game, as of this play.
-    const cumLine = (w2) => { const a2 = w2 && w2.st ? gameStatAtoms(w2.pid, w2.st) : null; if (!a2) return null; const kids = []; a2.forEach((t, i) => { if (i) kids.push(' · '); kids.push(h('span', { class: 'cat' }, t)); }); return h('div', { class: 'cum mono' }, ...kids); };
+    // (a D/ST's running line would mix the play's own credits with brackets only the whistle settles: its row says what scored instead)
+    const cumLine = (w2) => { const a2 = w2 && w2.st && ppos(w2.pid) !== 'DEF' ? gameStatAtoms(w2.pid, w2.st) : null; if (!a2) return null; const kids = []; a2.forEach((t, i) => { if (i) kids.push(' · '); kids.push(h('span', { class: 'cat' }, t)); }); return h('div', { class: 'cum mono' }, ...kids); };
     const clockTxt = (e) => { const q = playQuarter(e.q); return q ? `${q} ${e.clk || ''}`.trim() : ''; };
     let lastSlot = null;
     for (const { e, slot } of shown.slice(0, 120)) {
@@ -4604,6 +4667,19 @@ function playLog(A, a, B, b) {
         }
         let phrase = playPhrase(e.desc);
         if (/^(TD )?catch/.test(phrase) && e.who.length && e.who.every(w2 => ppos(w2.pid) === 'QB')) phrase = phrase.replace('catch', 'completion');
+        // A D/ST's row describes the other team's play: its name goes in front ("JAX run, −20 yds"), and a line
+        // under it says what the D/ST was credited with, each with its points (P1, the user's pick, 2026-12-14).
+        if (e.pos && e.who.length && e.who.every(w2 => ppos(w2.pid) === 'DEF' && w2.pid !== e.pos)) phrase = `${e.pos} ${phrase}`;
+        const whyLines = e.who.filter(w2 => w2.add).map(w2 => {
+            const sc = S.league.scoring_settings || {};
+            const its = Object.entries(w2.add).filter(([k, v]) => typeof sc[k] === 'number' && sc[k] && v && !DST_ALLOW.test(k))
+                .map(([k, v]) => ({ k, v, pts: v * sc[k] })).sort((x, y) => y.pts - x.pts);
+            if (!its.length) return null;
+            const kids = e.who.length > 1 ? [h('span', { class: 'whyi' }, `${pname(w2.pid)}: `)] : [];
+            its.forEach((x, i) => { if (i) kids.push(' ');   // the dot rides with the stat after it, so a wrap never strands one
+                kids.push(h('span', { class: 'whyi' }, `${i ? '\u00b7 ' : ''}${scLabel(x.k)}${x.v > 1 ? ` \u00d7${fmt0(x.v)}` : ''} `, h('b', { class: x.pts > 0 ? 'up' : 'dn' }, sgnPts(x.pts)))); });
+            return h('div', { class: 'why mono' }, ...kids);
+        }).filter(Boolean);
         // AMBER = worth the eye: any scoring play, a big fantasy haul, or a
         // 5-point odds move (per the user — 10 proved too stingy).
         const loud = /^(TD|TOUCHDOWN|FG good|XP good)|2-pt good/.test(phrase) || Math.abs(e.dp) >= 5 || Math.abs(e.dw) >= 0.05;
@@ -4624,6 +4700,7 @@ function playLog(A, a, B, b) {
                             h('span', { class: `mono lgd ${z ? 'zero' : d2 > 0 ? 'up' : 'dn'}` }, z ? '0 pts' : `${d2 > 0 ? '+' : ''}${fmt1(d2)}`));
                     })),
                 h('div', { class: loud ? 'phb' : noPts ? 'ph' : 'phw' }, phrase),
+                ...whyLines,
                 cumLine(lead)),
             h('td', { class: 'r mono cell' },
                 e.sa != null ? h('div', null, h('span', { class: 'wa' }, fmtS(e.sa)), h('span', { class: 'dim' }, '–'), h('span', { class: 'wb' }, fmtS(e.sb))) : null,
@@ -4637,7 +4714,7 @@ function playLog(A, a, B, b) {
 }
 
 function matchupHeader(roster, compact) {
-    const mm = roster ? (function () { const ms = S.matchups[S.week] || []; const a = ms.find(m => m.roster_id === roster.roster_id); if (!a) return null; return { mine: a, opp: ms.find(m => m.matchup_id === a.matchup_id && m.roster_id !== roster.roster_id) || null }; })() : null;
+    const mm = roster ? (function () { const ms = S.matchups[S.week] || []; const a = ms.find(m => m.roster_id === roster.roster_id); if (!a) return null; return { mine: a, opp: oppRow(ms, a) }; })() : null;
     if (!mm) return h('div', { class: 'empty' }, S.matchups[S.week] ? 'No matchup this week.' : 'Loading matchup…');
     const A = rosterById(mm.mine.roster_id), B = mm.opp ? rosterById(mm.opp.roster_id) : null;
     const fA = muProjected(A, mm.mine), fB = muProjected(B, mm.opp);
@@ -4656,6 +4733,21 @@ function matchupHeader(roster, compact) {
         !right ? avatarEl(R) : null,
         h('div', { style: 'min-width:0' }, h('div', { class: 'mtn' }, R ? teamLink(R) : 'Bye'), h('div', { class: 'mtr' }, meta(R, n)), bare ? null : playedStrip(R, m2, right)),
         right ? avatarEl(R) : null);
+    // A bye (in the playoffs Sleeper gives the team no game): no opponent, so no chance to win and no margin; the team's
+    // points still show, and say they count for nothing. It used to draw "Bye" as the other side, with a win %.
+    if (!B) {
+        const num = fmtS(sA), says = 'No game this week: a bye. Points scored this week don\u2019t count.';
+        if (compact) return h('div', { class: 'mhero compact' }, h('div', { class: 'mleft' }, side(A, mm.mine, leftA, false),
+            h('div', { class: 'mscore', title: says }, h('div', { class: 'mlab' }, 'BYE'), h('div', { class: 'mnum', style: 'font-size:24px' }, num), h('div', { class: 'mproj' }, 'no game this week')),
+            h('div', { class: 'mside r' })));
+        // in the playoffs: where the bye goes, the seed, and who could be next (railBrackets, the rail's own reading)
+        const PB = railBrackets(), I = PB ? PB.of({ A, B: null }) : {}, nx = PB ? PB.next(A.roster_id) : null;
+        const words = (xs) => xs.map((x, i) => { const t = typeof x === 'string' ? x : x.b, t1 = i || typeof x !== 'string' ? t : t.charAt(0).toUpperCase() + t.slice(1); return typeof x === 'string' ? t1 : h('b', null, t1); });
+        return h('div', { class: 'card mscard span2 mbyecard' }, h('div', { class: 'card-h mshd' }, h('span', { class: 's6tag', title: I.tip || null }, (I.full || 'BYE').toUpperCase())),
+            h('div', { class: 'tmblk a' }, h('div', { class: 'tline' }, h('span', { class: 'tnm' }, teamLink(A)), h('span', { class: 'tmeta' }, I.sA ? `${record(A)} \u00b7 ${I.sA} seed` : meta(A, leftA)), h('span', { class: 'tscore mono' }, num))),
+            h('div', { class: 'cap' }, I.over ? 'No game this week, and none to come. ' : 'No game this week. ', h('b', null, 'Points scored this week don\u2019t count.')),
+            nx ? h('div', { class: 'mbnext' }, h('span', { class: 'k' }, nx.label), h('span', null, ...words([...nx.says, '.']))) : null);
+    }
     const score = h('div', { class: 'mscore' },
         h('div', { class: `mlab${started && !done ? ' live' : ''}` }, done ? 'FINAL' : started ? '● LIVE' : 'PROJECTED'),
         h('div', { class: 'mnum', style: compact ? 'font-size:24px' : '' }, fmtS(sA), h('span', { class: 'd' }, '–'), fmtS(sB)),
@@ -6754,6 +6846,10 @@ let tipEl = null, tipTimer = null, tipMore = null, tipFor = null, tipX = -1, tip
 function tipHide() { clearTimeout(tipTimer); clearTimeout(tipMore); tipTimer = tipMore = null; tipFor = null; if (tipEl) tipEl.hidden = true; }
 // A header's tooltip explains the column. A number's says his rank at the position, which the cell no longer prints.
 function tipShow(el) {
+    // an opponent's rank: the points behind it (oppCard)
+    if (el.dataset.opp != null) { const [pos, team, pid] = el.dataset.opp.split('|'); tipDraw(el, oppCard(pos, team, pid)); tipEl.classList.add('opp'); tipPlace(el); return; }
+    // a D/ST's two totals: every stat behind them (dstCard)
+    if (el.dataset.dst != null) { if (!el._dst) return; tipDraw(el, dstCard(el.dataset.dst, el._dst)); tipEl.classList.add('dst'); tipPlace(el); return; }
     if (el.dataset.say != null) {
         tipDraw(el, [h('div', { class: 'bt-h' }, h('b', null, el.dataset.rank), h('span', null, levelWord(Number(el.dataset.step)))), ...el.dataset.say.split('\n').map((x) => h('p', null, x))], true);
         // his season follows. The first time it has to be fetched, so it waits for the pointer to settle;
@@ -6786,9 +6882,9 @@ function tipPlace(el) {
     tipEl.style.left = `${x}px`; tipEl.style.top = `${y}px`;
 }
 function wireTips() {
-    const target = (e) => { const n = e.composedPath ? e.composedPath()[0] : e.target; return n && n.closest ? n.closest('[data-tip], [data-say]') : null; };
+    const target = (e) => { const n = e.composedPath ? e.composedPath()[0] : e.target; return n && n.closest ? n.closest('[data-tip], [data-say], [data-opp], [data-dst]') : null; };
     shadow.addEventListener('mousemove', (e) => { tipX = e.clientX; tipY = e.clientY; }, { passive: true });
-    shadow.addEventListener('mouseover', (e) => { const el = target(e); if (!el || el === tipFor) return; clearTimeout(tipTimer); tipTimer = setTimeout(() => tipShow(el), el.dataset.say != null ? 90 : 220); });   // a number answers at once; a header waits, so sweeping the strip does not flicker
+    shadow.addEventListener('mouseover', (e) => { const el = target(e); if (!el || el === tipFor) return; clearTimeout(tipTimer); tipTimer = setTimeout(() => tipShow(el), el.dataset.say != null || el.dataset.opp != null || el.dataset.dst != null ? 90 : 220); });   // a number answers at once; a header waits, so sweeping the strip does not flicker
     shadow.addEventListener('mouseout', (e) => { const el = target(e); if (el && !el.contains(e.relatedTarget)) tipHide(); });
     shadow.addEventListener('focusin', (e) => { const el = target(e); if (el) tipShow(el); });
     shadow.addEventListener('focusout', tipHide);
@@ -7380,7 +7476,7 @@ function seasonTimeline(pid) {
     // Each opponent carries its rank against his position, the coloured ordinal of the Opp column (the user picked A,
     // 2026-12-12, asking of Ferguson's weeks ahead whether they were "good or bad TE matchups"). The rank is the
     // defence's season so far, a game, for the weeks he played as much as the weeks to come.
-    const rp = ppos(pid), oppTd = (r) => h('td', { class: 'mono' }, r.opp || '\u2014', r.oppT ? defRankEl(rp, r.oppT) : null);
+    const rp = ppos(pid), oppTd = (r) => h('td', { class: 'mono' }, r.opp || '\u2014', r.oppT ? defRankEl(rp, r.oppT, pid) : null);
     // ahead, the note says a tough or a soft one in words: the colour is not the only signal
     const muNote = (a) => { const i = defRank(rp, a.oppT); return i && (i.tier === 'r0' || i.tier === 'g') ? [' \u00b7 ', h('span', { class: `mw ${i.tier}`, title: defTip(i) }, i.tier === 'r0' ? 'tough' : 'soft'), `: ${defWord(i)} to ${defPlural(rp)}`] : null; };
     const tbl = h('table', { class: 'glog tl' }, h('tr', null, h('th', null, 'Wk'), h('th', null, 'Opp'), h('th', { class: 'r' }, 'Pts'), h('th', null, 'Rank'), h('th', null, 'vs proj'), h('th', null, 'Line'), h('th', { class: 'r' }, 'Snap')));
@@ -7414,7 +7510,7 @@ function seasonTimeline(pid) {
         if (rest.length) tbl.append(h('tr', { class: 'foldtr' }, h('td', { colspan: 7 }, h('button', { class: 'foldlnk', type: 'button', 'aria-expanded': String(open), 'data-focus': 'card-ahead', onclick: () => { S.ui.cardAhead = !open; render(); } },
             foldCaret(open), rest.length > 1 ? `Weeks ${rest[0].w}–${rest[rest.length - 1].w}` : `Week ${rest[0].w}`))), ...(open ? rest.map(fut) : []));
     }
-    return h('div', null, h('div', { class: 'scroll-x' }, tbl), h('div', { class: 'cap' }, `Bar: points, on a 0–${Math.round(scale)} scale · tick: his projection that week · outlined: a projection. Rank: among ${pos}s that week, by ${S.league.name}’s scoring.${S.defRanks && S.defRanks[rp] ? ` Opp: his opponent’s rank against ${defPlural(rp)} this season, a game: 1st gives up the fewest.` : ''}`));
+    return h('div', null, h('div', { class: 'scroll-x' }, tbl), h('div', { class: 'cap' }, `Bar: points, on a 0–${Math.round(scale)} scale · tick: his projection that week · outlined: a projection. Rank: among ${pos}s that week, by ${S.league.name}’s scoring.${defPgOf(rp) ? ` Opp: his opponent’s rank against ${defPlural(rp)} this season, a game${oppTable() && oppTable().pos[rp] ? ', in your league’s scoring' : ''}: 1st gives up the fewest${oppTable() && oppTable().pos[rp] ? '. Point at a rank for the points behind it' : ''}.` : ''}`));
 }
 // His card's History tab (the user, 2026-12-08: "Native sleeper has a transaction history, can we add it into our
 // profile page"; the user chose the lanes): every finished move on him in this league, newest first, under a lane for
@@ -8557,11 +8653,14 @@ const TS_N = 2000, TS_N2 = 10000, TS_POS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 const TS_FALLBACK = { QB: [0.47, 0.96, 1.68], RB: [0.18, 0.74, 1.85], WR: [0.13, 0.79, 2.08], TE: [0, 0.66, 2.34], K: [0.44, 0.99, 1.84], DEF: [0.33, 1.55, 3.22] };
 const tsYield = () => new Promise((res) => setTimeout(res, 0));
 async function tsPools() {
-    const cur = Math.max(1, S.curWeek), key = `tspools:${S.leagueId}:${S.season}:${cur}`;
+    // tspools2: the record also carries each team's points at each position, week by week (grp, opp, ppg), for what
+    // its opponents give up in this league's scoring (oppTable); a record from before had none
+    const cur = Math.max(1, S.curWeek), key = `tspools2:${S.leagueId}:${S.season}:${cur}`;
     if (S.tsPools && S.tsPools.key === key) return S.tsPools;
     let rec = await idbGet(key);
     if (!rec) {
         const pool = Object.fromEntries(TS_POS.map((p) => [p, []])), own = {}, qs = TS_POS.map((p) => `&position[]=${p}`).join('');
+        const grp = {}, opp = {}, ppg = {};
         // the past weeks four at a time (one at a time took a dozen round trips before the bracket's chances could start)
         const weeks = Array.from({ length: cur - 1 }, (_, i) => i + 1), fetched = {};
         for (let i = 0; i < weeks.length; i += 4) await Promise.all(weeks.slice(i, i + 4).map(async (w) => {
@@ -8569,13 +8668,22 @@ async function tsPools() {
         for (const w of weeks) {
             const [pr, st] = fetched[w];
             const act = {}; for (const x of st) act[x.player_id] = x.stats || {};
+            // a team's points at each position that week, in this league's scoring, and whom it played; a player's
+            // points and games, for his own average
+            for (const x of st) {
+                const s = x.stats || {}, pid = String(x.player_id), p = ppos(pid);
+                if (!(s.gp > 0) || !x.team || !x.opponent || !pool[p]) continue;
+                const pts = scoreStats(s) || 0, g = ((grp[p] = grp[p] || {})[x.team] = grp[p][x.team] || {});
+                g[w] = (g[w] || 0) + pts; (opp[x.team] = opp[x.team] || {})[w] = x.opponent;
+                const o = (ppg[pid] = ppg[pid] || [0, 0]); o[0] += pts; o[1]++;
+            }
             for (const x of pr) {
                 const pid = String(x.player_id), p = ppos(pid), pj = scoreStats(x.stats), a = act[pid], got = a ? scoreStats(a) || 0 : 0;
                 if (!pool[p] || !(pj >= 3) || !a || (!a.gp && !a.gms_active && !got)) continue;   // no line, or a line for a game he sat out
                 const r = Math.max(0, got / pj); pool[p].push(r); (own[pid] = own[pid] || []).push(r);
             }
         }
-        rec = { key, pool, own };
+        rec = { key, pool, own, grp, opp, ppg };
         if (cur > 1) idbSet(key, rec);
     }
     // a position with too little behind it (week 1 or 2) borrows the shape above
@@ -9827,13 +9935,13 @@ function muEdge(A, a, B, b) {
 // Wall draw them: my matchup, then games involving my division, then the rest.
 function muPairs() {
     const ms = S.matchups[S.week] || [];
-    const pairs = ms.filter(m => S.rosters.find(r => r.roster_id === m.roster_id)).reduce((acc, m) => { if (!acc.some(x => x.matchup_id === m.matchup_id)) acc.push(m); return acc; }, []);
-    const myMid = (myMatchup(S.week) || { mine: {} }).mine.matchup_id;
+    const pairs = ms.filter(m => S.rosters.find(r => r.roster_id === m.roster_id)).reduce((acc, m) => { if (!acc.some(x => sameGame(x, m))) acc.push(m); return acc; }, []);
+    const mm = myMatchup(S.week), me = S.myRoster ? S.myRoster.roster_id : null;
     const myDiv = S.myRoster && ((S.myRoster.settings || {}).division || 0);
     const rankOf = (m) => {
-        if (m.matchup_id === myMid) return 0;
+        if (m.roster_id === me || (mm && sameGame(m, mm.mine))) return 0;
         if (!myDiv) return 2;
-        const both = ms.filter(z => z.matchup_id === m.matchup_id);
+        const both = m.matchup_id == null ? [m] : ms.filter(z => z.matchup_id === m.matchup_id);
         return both.some(z => { const R = rosterById(z.roster_id); return R && ((R.settings || {}).division || 0) === myDiv; }) ? 1 : 2;
     };
     return pairs.sort((x, y) => rankOf(x) - rankOf(y));
@@ -9868,13 +9976,13 @@ function muState(X, m, Y, o) {
     // Thursday RB two carries in was worth two points to the forecast. The
     // deep dive's header has always used this one; now both agree.
     const pX = muProjected(X, m), pY = Y ? muProjected(Y, o) : 0;
-    return { active, lockedN, onField, state, running, leftN: active.length - lockedN, pX, pY,
+    return { active, lockedN, onField, state, running, leftN: active.length - lockedN, pX, pY, bye: !Y,   // bye: no game this week (the playoffs)
         vX: running ? (m.points || 0) : pX, vY: running ? (o ? o.points || 0 : 0) : pY,
         // never certainty while football remains: 1 to 99 until the matchup is final, as on the matchup card.
         // The tiles alone rounded freely, and read 100% beside the card's 99% and the log's 99.9%.
         wX: ((w) => state === 'fin' ? w : Math.max(1, Math.min(99, w)))(Math.round(winProbFor(X, m, Y, o) * 100)) };
 }
-const muTag = (st) => st.state === 'proj' ? 'PROJ' : st.state === 'live' ? '\u25cf LIVE' : st.state === 'idle' ? `${st.leftN} TO PLAY` : 'FINAL';
+const muTag = (st) => st.bye ? 'BYE' : st.state === 'proj' ? 'PROJ' : st.state === 'live' ? '\u25cf LIVE' : st.state === 'idle' ? `${st.leftN} TO PLAY` : 'FINAL';
 function matchupTiles(activeMatchupId, onPick) {
     const ms = S.matchups[S.week] || [];
     const pairs = muPairs();
@@ -9887,7 +9995,7 @@ function matchupTiles(activeMatchupId, onPick) {
     const colsN = Math.max(1, Math.ceil(pairs.length / rowsN));
     return h('div', { class: 'mstrip', style: `--mcols:${colsN}` }, ...pairs.map(m => {
         const X = rosterById(m.roster_id);
-        const o = ms.find(z => z.matchup_id === m.matchup_id && z.roster_id !== m.roster_id);
+        const o = oppRow(ms, m);
         const Y = o ? rosterById(o.roster_id) : null;
         const on = activeMatchupId && m.matchup_id === activeMatchupId;
         const st = muState(X, m, Y, o);
@@ -9901,14 +10009,14 @@ function matchupTiles(activeMatchupId, onPick) {
             // name has to stop instead of cutting every one of them mid-word.
             h('b', { class: 'nm2', title: teamName(R) || '' }, teamName(R) || ''),
             S.myRoster && R.roster_id === S.myRoster.roster_id ? h('span', { class: 'you2' }, 'YOU') : null,
-            h('span', { class: `pct2 mono ${side}`, title: 'Chance of winning' }, `${side === 't' ? wX : 100 - wX}%`),
+            h('span', { class: `pct2 mono ${side}`, title: Y ? 'Chance of winning' : null }, Y ? `${side === 't' ? wX : 100 - wX}%` : ''),
             // The projection is not lost, it just stops pretending to be the score.
             h('span', { class: 'sc2 mono', title: running ? `Projected final ${fmtS(side === 't' ? pX : pY)}` : null }, fmtS(v)));
         return h('div', { class: `mcard ${on ? 'on' : ''}`, onclick: () => onPick(m.roster_id) },
             h('span', { class: `tag ${st.state}` }, muTag(st)),
             mrow(X, vX, vX >= vY, 't'),
             Y ? mrow(Y, vY, vY > vX, 'b') : h('div', { class: 'trw lose' }, h('b', { class: 'nm2 dim' }, 'Bye')),
-            h('div', { class: 'wbar' }, h('i', { class: 't', style: `width:${wX}%` }), h('i', { class: 'b', style: `width:${100 - wX}%` })));
+            Y ? h('div', { class: 'wbar' }, h('i', { class: 't', style: `width:${wX}%` }), h('i', { class: 'b', style: `width:${100 - wX}%` })) : null);
     }));
 }
 
@@ -10001,7 +10109,7 @@ function sixGames() {
     const rec = S.plays[S.week], havePlays = !!(rec && rec.list && rec.list.length);
     return muPairs().map((m) => {
         const A = rosterById(m.roster_id);
-        const o = ms.find(z => z.matchup_id === m.matchup_id && z.roster_id !== m.roster_id) || null;
+        const o = oppRow(ms, m);
         const B = o ? rosterById(o.roster_id) : null;
         const g = { m, o, A, B, L: null, plays: [], st: A ? muState(A, m, B, o) : null,
             mine: !!(A && S.myRoster && (A.roster_id === S.myRoster.roster_id || (B && B.roster_id === S.myRoster.roster_id))) };
@@ -10109,7 +10217,7 @@ function sixCell(g, viewId) {
             : st.state === 'proj' ? ` · ${n} to play${hole ? ' · ' + hole : ''}`
                 : [' · ', h('b', null, String(n)), ' to play']];
         return h('div', { class: 's6tr' },
-            h('span', { class: `s6pct ${fav && !fin ? 's6f' : ''}`.trim(), title: fin ? null : 'Chance of winning' }, fin ? '' : `${w}%`),
+            h('span', { class: `s6pct ${fav && !fin && B ? 's6f' : ''}`.trim(), title: fin || !B ? null : 'Chance of winning' }, fin || !B ? '' : `${w}%`),
             avatarEl(R, 'sm'),
             h('span', { class: 's6nmw' }, h('span', { class: `s6nm ${lead ? '' : 'lo'}`.trim(), title: teamName(R) }, teamName(R)), h('span', { class: 's6sub' }, sub)),
             pjCol ? h('span', { class: `s6pj mono ${pjLead ? 'lead' : ''}`.trim(), title: `Projected final ${fmtS(pj)}: points so far plus what is still projected` }, fmt1(pj)) : null,
@@ -10676,13 +10784,13 @@ function gameCenterPage() {
     // its plays newest first, six of them with the rest one press away, each with its gain. The field above
     // already says what is happening now, so nothing here repeats it.
     const drives = gcDrives(plays);
-    if (S.ui.gcDrvFor !== g.gid) { S.ui.gcDrvFor = g.gid; S.ui.gcDrv = null; S.ui.gcMore = false; }
+    if (S.ui.gcDrvFor !== g.gid) { S.ui.gcDrvFor = g.gid; S.ui.gcDrv = null; }
     const di = S.ui.gcDrv == null || S.ui.gcDrv >= drives.length ? drives.length - 1 : S.ui.gcDrv, d = drives[di];
     const resTag = (d) => d.result === 'Touchdown' ? ['td', 'TD'] : d.result === 'Field goal' ? ['fg', 'FG'] : /^Interception/.test(d.result) ? ['to', 'INT'] : /^Fumble/.test(d.result) ? ['to', 'FUM'] : d.result === 'Safety' ? ['to', 'SAFETY'] : d.result === 'Turnover on downs' ? ['to', 'DOWNS'] : d.result === 'In progress' ? ['live', 'LIVE'] : /^End/.test(d.result) ? ['end', 'END'] : ['punt', d.result === 'Missed field goal' ? 'MISS' : 'PUNT'];
     const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
     // the newest drive is held as null, so a new drive replaces it on screen as it starts
     const tap = (fn, focus) => ({ role: 'button', tabindex: '0', 'data-focus': focus, onclick: fn, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } } });
-    const goDrv = (n) => { S.ui.gcDrv = n >= drives.length - 1 ? null : n; S.ui.gcMore = false; render(); };
+    const goDrv = (n) => { S.ui.gcDrv = n >= drives.length - 1 ? null : n; render(); };
     const drvName = (x) => `${x.pos} ${x.result === 'In progress' ? 'drive in progress' : x.result}`;
     // what the play gained, under the down and the spot (the user, 2026-12-06, picked C: a right-hand "▲ +14" read
     // as fantasy points). Yards say "yds" and where the ball went; a word where yards don't say it. Only a loss, a
@@ -10731,7 +10839,7 @@ function gameCenterPage() {
     let pbp;
     if (!d) pbp = h('div', { class: 'card gcpbp' }, h('div', { class: 'gcpbh' }, h('h3', null, 'Play by play')), h('div', { class: 'gcnone' }, started2 ? 'No plays yet.' : `No plays yet: it kicks off ${day(g.t)} ${kick(g.t)}.`));
     else {
-        const all = d.plays.concat(d.after).sort((a, b) => (b.metadata.sequence || 0) - (a.metadata.sequence || 0)), shown = S.ui.gcMore ? all : all.slice(0, 6), [rc, rl] = resTag(d);
+        const all = d.plays.concat(d.after).sort((a, b) => (b.metadata.sequence || 0) - (a.metadata.sequence || 0)), [rc, rl] = resTag(d);
         const live = g.live && di === drives.length - 1 && d.result === 'In progress', head = live ? 'In progress' : d.result;
         const cell = (k, v) => h('div', { class: 'cell' }, h('span', null, k), h('b', { class: 'mono' }, v));
         pbp = h('div', { class: `card gcpbp${myL ? '' : ' noyg'}` },
@@ -10751,9 +10859,9 @@ function gameCenterPage() {
                         h('div', { class: 'cells' }, cell('Plays', String(d.n)), cell('Yards', String(d.yds)), cell('Time', mmss(d.dur)), cell('Started', `${playQuarter(d.q)} ${d.start} · ${d.startYl}`))),
                     h('div', { class: 'gccolh' }, h('span', null, 'Clock'), h('span', null, 'Down · spot'), h('span', null, 'Play · fantasy points'),
                         myL ? h('span', { class: 'r', title: 'What the play did to your matchup: your points, your opponent’s, and your chance of winning' }, 'Your game') : null),
-                    ...shown.map(playRow),
-                    all.length > shown.length ? h('div', { class: 'gcmore' }, `${all.length - shown.length} earlier play${all.length - shown.length === 1 ? '' : 's'} in this drive · `,
-                        h('button', { class: 'lnk', type: 'button', 'data-act': 'gc-more', onclick: () => { S.ui.gcMore = true; render(); } }, 'show')) : null)));
+                    // the card holds one height whatever the drive (the user, 2026-12-14): every play is here, newest
+                    // first, and a long drive scrolls inside it rather than growing the card or hiding behind "show"
+                    h('div', { class: 'gcpls', 'data-keep': `gcplays-${g.gid}-${di}` }, ...all.map(playRow)))));
     }
     // ── the players, a column a team and a group a position. Points draws each one's projection on his bar (the
     // fill scored, the outline his projection for the game, the tick that projection's share for the game played);
@@ -10762,6 +10870,10 @@ function gameCenterPage() {
     const plMode = S.ui.gcPl === 'box' ? 'box' : 'pts';
     const skill = box ? box.list.filter(r => GC_POS.has(ppos(String(r.player_id)))).map(r => { const pid = String(r.player_id), st = r.stats || {}; return { pid, st, pts: scoreStats(st) || 0, team: r.team || (P(pid) || {}).team, pos: ppos(pid) }; })
         .filter(r => r.pts || r.st.pass_att || r.st.rush_att || r.st.rec_tgt || r.st.fga || r.st.xpa) : [];
+    // Each side's D/ST, from Sleeper's line for the week: its one game is this one, and that line is where its
+    // points come from (the brackets for points and yards allowed included), so it is the number the matchup shows.
+    if (box) for (const tm of [g.away, g.home]) { const ln = ((S.stats || {})[S.week] || {})[tm], st = ln && ln.stats;
+        if (st && st.gp && P(tm)) skill.push({ pid: tm, st, pts: scoreStats(st) || 0, team: tm, pos: 'DEF' }); }
     const playedOf = (pid) => g.over ? 1 : started2 ? Math.max(0, Math.min(1, 1 - gameFracLeft(pid))) : 0;
     const barMax = Math.max(12, ...skill.map(r => Math.max(r.pts, projOf(r.pid, S.week) || 0)));
     const ownCell = (pid, compact) => { const o = gcOwner(pid, oppR);
@@ -10772,17 +10884,19 @@ function gameCenterPage() {
     const ptsRow = (r) => { const pj = projOf(r.pid, S.week), pace = pj != null ? pj * playedOf(r.pid) : null;
         return h('div', { class: 'gcpl', 'data-pid': r.pid, ...tap(() => { S.ui.sel = r.pid; render(); }) },
             h('img', { class: 'gcface', src: headshot(r.pid), alt: '', onerror: hideBroken }),
-            h('div', { class: 'n' }, h('b', null, pname(r.pid)), h('small', { class: 'mono' }, ...(gameStatAtoms(r.pid, r.st) || []).flatMap((a, i) => [i ? ' · ' : null, h('span', null, a)]))),
+            h('div', { class: 'n' }, h('b', null, pname(r.pid)), h('small', { class: 'mono' }, ...(r.pos === 'DEF' ? [dstLineEl(r.pid, r.st)] : gameStatAtoms(r.pid, r.st) || []).flatMap((a, i) => [i ? ' · ' : null, h('span', null, a)]))),
             ownCell(r.pid),
             h('div', { class: 'gcpv', title: pj != null ? `${fmt1(r.pts)} scored · ${fmt1(pj)} projected for the game · ${fmt1(pace)} by now` : `${fmt1(r.pts)} scored · no projection` },
                 h('span', { class: 'gcpbar' }, pj != null ? h('i', { class: 'pj', style: `width:${W(pj)}` }) : null, h('i', { class: 'ac', style: `width:${W(r.pts)}` }), pace != null ? h('i', { class: 'pc', style: `left:${W(pace)}` }) : null),
                 h('span', { class: 'nums mono' }, h('b', null, fmtS(r.pts)), pj != null ? ` / ${fmt1(pj)}` : '')));
     };
     const BOXC = { QB: [['C/ATT', 'catt'], ['PASS YD', 'passYd'], ['TD-INT', 'tdint'], ['CAR', 'car'], ['RUSH YD', 'rushYd']], RB: [['CAR', 'car'], ['RUSH YD', 'rushYd'], ['REC/TGT', 'rec'], ['REC YD', 'recYd'], ['TD', 'td']],
-        WR: [['REC/TGT', 'rec'], ['REC YD', 'recYd'], ['TD', 'td']], TE: [['REC/TGT', 'rec'], ['REC YD', 'recYd'], ['TD', 'td']], K: [['FG', 'fg'], ['XP', 'xp']] };
+        WR: [['REC/TGT', 'rec'], ['REC YD', 'recYd'], ['TD', 'td']], TE: [['REC/TGT', 'rec'], ['REC YD', 'recYd'], ['TD', 'td']], K: [['FG', 'fg'], ['XP', 'xp']],
+        DEF: [['SACK', 'sck'], ['TFL', 'tfl'], ['INT/FR', 'take'], ['PTS ALW', 'pa'], ['YDS ALW', 'ya']] };
     const bv = { catt: s => s.pass_att ? `${s.pass_cmp || 0}/${s.pass_att}` : null, passYd: s => s.pass_att ? (s.pass_yd || 0) : null, tdint: s => s.pass_att ? `${s.pass_td || 0}-${s.pass_int || 0}` : null,
         car: s => s.rush_att || null, rushYd: s => s.rush_att ? (s.rush_yd || 0) : null, rec: s => (s.rec_tgt || s.rec) ? `${s.rec || 0}/${Math.max(s.rec_tgt || 0, s.rec || 0)}` : null, recYd: s => (s.rec_tgt || s.rec) ? (s.rec_yd || 0) : null,
-        td: s => ((s.rush_td || 0) + (s.rec_td || 0)) || null, fg: s => s.fga ? `${s.fgm || 0}/${s.fga}` : null, xp: s => s.xpa ? `${s.xpm || 0}/${s.xpa}` : null };
+        td: s => ((s.rush_td || 0) + (s.rec_td || 0)) || null, fg: s => s.fga ? `${s.fgm || 0}/${s.fga}` : null, xp: s => s.xpa ? `${s.xpm || 0}/${s.xpa}` : null,
+        sck: s => s.sack || 0, tfl: s => s.tkl_loss || 0, take: s => `${s.int || 0}/${s.fum_rec || 0}`, pa: s => s.pts_allow || 0, ya: s => s.yds_allow || 0 };
     const bnum = (v) => v == null ? -1 : Number(String(v).split(/[/-]/)[0]) || 0;
     // two players with one short name (B. Robinson and B. Robinson) take as much of the first name as tells them apart
     const SLOTS = 5, byShort = {}; for (const r of skill) (byShort[shortName(r.pid)] = byShort[shortName(r.pid)] || []).push(r.pid);
@@ -10803,9 +10917,9 @@ function gameCenterPage() {
                 ...cols.map(([, k2]) => { const v = bv[k2](r.st); return h('td', { class: `r mono ${v == null ? 'z' : ''}` }, v == null ? '—' : String(v)); }),
                 h('td', { class: 'r mono fpt' }, fmtS(r.pts))))));
     };
-    const ORDER = ['QB', 'RB', 'WR', 'TE', 'K'];
-    const teamCol = (tm) => { const rows = skill.filter(r => r.team === tm);
-        return h('div', { class: 'gctc', 'data-team': tm }, h('div', { class: 'gctch' }, h('img', { class: 'gclogo', src: teamLogo(tm), alt: '' }), h('b', null, teamNick(tm)), h('span', { class: 'shm' }, rows.length ? `${rows.length} player${rows.length === 1 ? '' : 's'} with a stat` : '')),
+    const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
+    const teamCol = (tm) => { const rows = skill.filter(r => r.team === tm), nPl = rows.filter(r => r.pos !== 'DEF').length;
+        return h('div', { class: 'gctc', 'data-team': tm }, h('div', { class: 'gctch' }, h('img', { class: 'gclogo', src: teamLogo(tm), alt: '' }), h('b', null, teamNick(tm)), h('span', { class: 'shm' }, nPl ? `${nPl} player${nPl === 1 ? '' : 's'} with a stat` : '')),
             ...(rows.length ? ORDER.flatMap(ps => { const grp = rows.filter(r => r.pos === ps).sort((a, b) => b.pts - a.pts); if (!grp.length) return [];
                 return plMode === 'box' ? [boxGroup(ps, grp)] : [h('div', { class: 'gcpg' }, h('span', { class: `pos txt ${ps}` }, posLabel(ps))), ...grp.map(ptsRow)]; })
                 : [h('div', { class: 'gcnone' }, started2 ? 'Nobody has a stat yet.' : `It kicks off ${day(g.t)} ${kick(g.t)}.`)]));
@@ -10846,7 +10960,7 @@ function pageMatchup() {
     let R = S.ui.matchupRoster ? rosterById(S.ui.matchupRoster) : S.myRoster;
     if (!R && S.rosters.length) R = S.rosters[0];
     const a = R ? ms.find(m => m.roster_id === R.roster_id) : null;
-    const b = a ? ms.find(m => m.matchup_id === a.matchup_id && m.roster_id !== a.roster_id) : null;
+    const b = a ? oppRow(ms, a) : null;
     const A = R, B = b ? rosterById(b.roster_id) : null;
     // One switch, always in the same place, and the right-hand option is not a
     // generic label — it names the game you last looked at, so the control says
@@ -10861,7 +10975,7 @@ function pageMatchup() {
     // carries that game's score and state — so you can see which one is worth
     // opening before you open it.
     const pickRow = (g2) => {
-        const st2 = g2.st, on = !!(a && g2.m.matchup_id === a.matchup_id);
+        const st2 = g2.st, on = !!(a && (g2.m.roster_id === a.roster_id || sameGame(g2.m, a)));
         return h('div', { class: `mp ${on ? 'on' : ''}`.trim(), onclick: (e) => { e.stopPropagation(); S.ui.muPick = false; S.ui.matchupRoster = g2.A.roster_id; S.ui.muView = 'one'; render(); } },
             h('span', { class: 'pair' }, avatarEl(g2.A, 'xs'), g2.B ? avatarEl(g2.B, 'xs') : null),
             h('span', { class: 'mpn' }, teamName(g2.A), h('b', null, ' v '), g2.B ? teamName(g2.B) : 'Bye',
@@ -10872,7 +10986,7 @@ function pageMatchup() {
         const ms2 = S.matchups[S.week] || [];
         const rows = muPairs().map((m2) => {
             const A2 = rosterById(m2.roster_id); if (!A2) return null;
-            const o2 = ms2.find(z => z.matchup_id === m2.matchup_id && z.roster_id !== m2.roster_id) || null;
+            const o2 = oppRow(ms2, m2);
             const B2 = o2 ? rosterById(o2.roster_id) : null;
             return pickRow({ m: m2, A: A2, B: B2, st: muState(A2, m2, B2, o2),
                 mine: !!(S.myRoster && (A2.roster_id === S.myRoster.roster_id || (B2 && B2.roster_id === S.myRoster.roster_id))) });
@@ -10899,7 +11013,7 @@ function pageMatchup() {
         tab(!nfl, 'Matchups', () => { S.ui.muView = S.ui.muLast === 'all' ? 'all' : 'one'; }, 'Your league’s matchups'),
         tab(nfl, 'NFL games', () => { S.ui.muView = 'nfl'; }, 'The real NFL games, with the fantasy read on every play'));
     let crumb = null;   // no ‹ 1 / 6 › stepper: the breadcrumb's picker and the Wall already reach every game
-    if (view === 'all') crumb = h('span', { class: 'mcrumb' }, h('b', null, `All ${pairs.length || ''} matchups`.replace('  ', ' ')));
+    if (view === 'all') crumb = h('span', { class: 'mcrumb' }, h('b', null, `All ${pairs.filter((m) => m.matchup_id != null).length || ''} matchups`.replace('  ', ' ')));
     else if (view === 'one') {
         crumb = h('span', { class: 'mcrumb' },
             h('a', { onclick: (e) => { e.stopPropagation(); S.ui.muPick = false; S.ui.muView = 'all'; render(); } }, 'All matchups'),
@@ -10911,7 +11025,7 @@ function pageMatchup() {
     let mineBtn = null;
     if (S.myRoster) {
         const mm = myMatchup(S.week);
-        const onMine = view === 'one' && !!(a && mm && a.matchup_id === mm.mine.matchup_id);
+        const onMine = view === 'one' && !!(a && mm && (a.roster_id === mm.mine.roster_id || sameGame(a, mm.mine)));
         let scoreKids = [h('span', { class: 'mmst' }, mm ? '' : 'BYE')];
         if (mm) {
             const oppR = mm.opp ? rosterById(mm.opp.roster_id) : null;
@@ -10955,13 +11069,14 @@ function pageMatchup() {
         foldCaret(wallOpen, 'chev'), h('b', null, wallOpen ? 'League scoreboard' : 'League'),
         wallOpen ? null : h('span', { class: 'wallchips', onclick: (e) => e.stopPropagation() }, ...games.map(foldChip)));
     page.append(swCard, h('div', { class: `card span2 wallcard ${wallOpen ? '' : 'folded'}` }, bar, wallOpen ? h('div', { class: 'wall' }, ...games.map(g2 => sixCell(g2, viewId))) : null));
-    if (a && B) {
-        const tab = muTab(); page.classList.add('mtabbed'); page.append(muRail(games, viewId), muTabBar(tab));
-        if (tab === 'bd') { page.append(...breakdownCards(A, a, B, b)); return page; }
+    if (a) {
+        page.classList.add('mtabbed'); page.append(muRail(games, viewId, a.roster_id));
+        if (B) { const tab = muTab(); page.append(muTabBar(tab)); if (tab === 'bd') { page.append(...breakdownCards(A, a, B, b)); return page; } }
+        else page.classList.add('mbye');
     }
     page.append(matchupHeader(R, false));
     if (a && B) { page.append(muMirror(A, a, B, b)); page.append(muState(A, a, B, b).state === 'proj' ? edgeCard(A, a, B, b) : playLog(A, a, B, b)); }
-    else if (a) { page.append(lineupCard(A, a, true)); page.append(h('div', { class: 'card' }, h('div', { class: 'empty' }, 'Bye week — no opponent.'))); }
+    else if (a) { const lc = lineupCard(A, a, true); lc.classList.add('span2', 'mbylu'); page.append(lc); }   // a bye: the header says so
     else page.append(h('div', { class: 'card span2' }, h('div', { class: 'empty' }, ms.length ? 'Pick a matchup above.' : 'No matchups for this week.')));
     return page;
 }
@@ -11015,25 +11130,115 @@ function railOdds(g) {
         h('b', { class: a >= 50 ? 'hi' : null }, String(a)), '–', h('b', { class: b > 50 ? 'hi' : null }, String(b)), '%');
     return spark || num ? h('span', { class: 'rwp' }, spark, num) : null;
 }
-function muRail(games, viewId) {
+// The playoffs in the rail (the user, 2026-12-19, picked A): in a playoff week the league's games sit under a heading
+// for each of Sleeper's brackets, Playoffs and then the lower one by its own name (settings.playoff_type 0 is the
+// Toilet Bowl, where the loser moves on; 1 the Consolation bracket), the round under it. Seeds sit beside the playoff
+// names, a placement game says what it is for (the places Sleeper's bracket gives it), and a team with no game is one
+// line saying where it goes. Null outside the playoffs, while a bracket is read, or for a round Sleeper has not filled
+// in, and the rail is as it was.
+function railBrackets() {
+    const rounds = playoffRounds(), st = (S.league || {}).settings || {};
+    if (!rounds || S.curWeek <= regSeasonEnd() || !S.rosters) return null;
+    const ri = rounds.findIndex((ws) => ws.includes(S.week)); if (ri < 0) return null;
+    const W = poBracketData(), L = poBracketData(true); if (!W.data || !L.data) return null;
+    const r = ri + 1, R = rounds.length, n = S.rosters.length, te = Math.min(st.playoff_teams || 6, n), toilet = !st.playoff_type;
+    const brs = [{ k: 'po', br: W.data }, { k: 'lb', br: L.data }].map((b) => ({ ...b, rids: new Set(b.br.flatMap((g) => [g.t1, g.t2]).filter((x) => x != null)), now: b.br.filter((g) => g.r === r) }));
+    if (brs.some((b) => b.now.some((g) => g.t1 == null || g.t2 == null))) return null;
+    const lastLb = Math.max(0, ...L.data.map((g) => g.r));
+    const rnd = (k, x) => (k === 'po' ? (x === R ? 'final' : x === R - 1 ? 'semifinals' : `round ${x}`) : x === lastLb ? 'final' : `round ${x}`);
+    const into = (k, x, short) => (k === 'po' && x === R - 1 && short ? 'the semis' : rnd(k, x) === `round ${x}` ? `round ${x}` : `the ${rnd(k, x)}`);
+    const half = rounds[ri].length > 1 ? `, week ${rounds[ri].indexOf(S.week) + 1} of 2` : '';
+    const lower = toilet ? 'Toilet Bowl' : 'Consolation';
+    const heads = { po: ['Playoffs', `${rnd('po', r)}${half}`], lb: [lower, `${rnd('lb', r)}${half}${toilet && r < lastLb ? ' \u00b7 the loser moves on' : ''}`], lg: ['The league', null] };
+    // a placement game, in the places it decides: the winner's place up top and in a Consolation bracket; both places in a
+    // Toilet Bowl, whose winner on points finishes the higher of the two
+    const place = (k, p) => (!p || (k === 'po' && p === 1) ? null : k === 'po' ? `for ${ordinal(p)} place`
+        : toilet ? (p === 1 ? 'the loser finishes last' : `for ${ordinal(n - p)} and ${ordinal(n - p + 1)}`) : `for ${ordinal(te + p)} place`);
+    const seeds = poDrawSeeds() || {};
+    const of = (g) => {
+        const a = g.A.roster_id, b = g.B ? g.B.roster_id : null, B0 = brs.find((x) => x.rids.has(a)) || null, k = B0 ? B0.k : 'lg';
+        const sd = (rid) => (k === 'po' && seeds[rid]) || null;
+        if (b != null) {
+            const bg = B0 && B0.now.find((x) => (x.t1 === a && x.t2 === b) || (x.t1 === b && x.t2 === a));
+            return { k, ord: bg ? (bg.p || 0) * 100 + bg.m : 9999, sA: sd(a), sB: sd(b), label: bg ? place(k, bg.p) : null };
+        }
+        const later = B0 ? B0.br.filter((x) => x.r > r && (x.t1 === a || x.t2 === a)).sort((x, y) => x.r - y.r) : [], to = later.length ? later[0].r : null;
+        // after the games, byes in the order of the games they go to, then the teams whose season is over
+        return { k, ord: to != null ? 10000 + later[0].m : 20000 + (sd(a) || 99), sA: sd(a),
+            bye: to != null ? `BYE \u00b7 into ${into(k, to, true)}` : B0 ? 'SEASON OVER' : 'BYE', full: to != null ? `BYE \u00b7 into ${into(k, to)}` : B0 ? 'SEASON OVER' : 'BYE', over: !!B0 && to == null,
+            tip: to != null ? `A bye into ${into(k, to)}: no game this week, and points scored don\u2019t count` : B0 ? 'No game this week: the season is over for this team' : 'No game this week: a bye' };
+    };
+    // Where a bye goes and who it could meet there: the slot Sleeper has
+    // already filled; a slot one game feeds; in a re-seeded playoff every way this round can go, said in the fewest
+    // conditions ("Team A if they beat Team B, otherwise the winner of Team C v Team D"); else
+    // the teams it could be. Words and { b } (said in bold), for the bye card to build.
+    const nm = (x) => teamName(rosterById(x)), vs = (g) => ({ b: `${nm(g.t1)} v ${nm(g.t2)}` });
+    const list = (xs) => xs.flatMap((x, i) => [...(i ? [i === xs.length - 1 ? ' or ' : ', '] : []), { b: nm(x) }]);
+    const say = (outs, gs) => {
+        const opps = [...new Set(outs.map((o) => o.opp))];
+        if (opps.length === 1) return [{ b: nm(opps[0]) }];
+        const one = gs.find((g) => outs.every((o) => o.opp === o.win[g.m]));
+        if (one) return ['the winner of ', vs(one)];
+        for (const g of gs) for (const [t, u] of [[g.t1, g.t2], [g.t2, g.t1]]) {
+            const yes = outs.filter((o) => o.win[g.m] === t);
+            if (yes.length && yes.length < outs.length && yes.every((o) => o.opp === t)) return [{ b: nm(t) }, ` if they beat ${nm(u)}, otherwise `, ...say(outs.filter((o) => o.win[g.m] !== t), gs.filter((x) => x !== g))];
+        }
+        return ['one of ', ...list(opps)];
+    };
+    const main = (x) => x.p == null || x.p === 1, me = S.myRoster ? S.myRoster.roster_id : null;
+    const next = (rid) => {
+        const B0 = brs.find((x) => x.rids.has(rid)); if (!B0 || B0.now.some((x) => x.t1 === rid || x.t2 === rid)) return null;
+        const G = B0.br.filter((x) => x.r > r && (x.t1 === rid || x.t2 === rid)).sort((x, y) => x.r - y.r)[0]; if (!G) return null;
+        const wk = (rounds[G.r - 1] || [])[0], what = rnd(B0.k, G.r), game = what === 'semifinals' ? 'semifinal' : what === 'final' ? 'final' : `${what} game`;
+        const side = G.t1 === rid ? 't2' : 't1', other = G[side], from = G[`${side}_from`] || {}, gs = B0.now.filter(main), soon = G.r === r + 1;
+        let says = null;
+        if (other != null) says = ['against ', { b: nm(other) }];
+        else if (from.w != null || from.l != null) { const g0 = B0.now.find((x) => x.m === (from.w ?? from.l)); if (g0) says = [`the ${from.w != null ? 'winner' : 'loser'} of `, vs(g0)]; }
+        else if (soon && B0.k === 'po' && st.playoff_seed_type && gs.length && gs.length <= 4) {
+            const placed = B0.br.filter((x) => x.r === r + 1 && main(x)).flatMap((x) => [x.t1, x.t2]).filter((x) => x != null), seedOf = (x) => seeds[x] || 99, outs = [], at = new Set();
+            for (let c = 0; c < 2 ** gs.length; c++) {
+                const win = {}; gs.forEach((g, i) => { win[g.m] = (c >> i) & 1 ? g.t2 : g.t1; });
+                const all = [...placed, ...Object.values(win)], q = bkNext(all, ri, true, seedOf).find((x) => x.includes(rid));
+                if (!q) { outs.length = 0; break; }
+                outs.push({ win, opp: q[0] === rid ? q[1] : q[0] }); at.add(all.slice().sort((x, y) => seedOf(x) - seedOf(y)).indexOf(rid));
+            }
+            const i0 = [...at][0];
+            if (outs.length) says = [...(at.size === 1 ? [`the ${i0 ? `${ordinal(i0 + 1)}-lowest` : 'lowest'} seed left, as the league re-seeds: `] : []), ...say(outs, gs)];
+        }
+        if (!says && soon) { const pool = gs.flatMap((x) => [x.t1, x.t2]); if (pool.length) says = [`one of the teams that ${B0.k === 'lb' && toilet ? 'lose' : 'win'} this week: `, ...list(pool)]; }
+        return says ? { label: `${rid === me ? `your ${game}` : game}${wk ? ` \u00b7 week ${wk}` : ''}`, says } : null;
+    };
+    return { of, next, heads, order: ['po', 'lb', 'lg'] };
+}
+function muRail(games, viewId, viewRid) {   // viewRid: the team on screen, which marks a bye's line
+    const PB = railBrackets(), me = S.myRoster ? S.myRoster.roster_id : null;
     const cell = (g) => {
-        const st = g.st, pre = st.state === 'proj', on = viewId != null && g.m.matchup_id === viewId, go = () => openGame(g);
-        const line = (R, v, lead) => h('div', { class: `rmt${lead ? ' lead' : ''}`, title: R ? `${teamName(R)} ${fmtS(v)}` : 'Bye' },
-            R ? avatarEl(R, 'xs') : h('span'), h('span', { class: 'nm' }, R ? teamName(R) : 'Bye'), h('span', { class: 'sc mono' }, R ? fmtS(v) : ''));
-        const pct = st.state === 'fin' || !g.B ? '' : `${st.wX}% – ${100 - st.wX}%`;
-        return h('div', { class: `rmg${on ? ' on' : ''}`, role: 'button', tabindex: '0', 'aria-current': on ? 'true' : null, 'data-focus': `murail:${g.m.matchup_id}`,
-            title: `${g.A ? teamName(g.A) : ''} ${fmtS(st.vX)} v ${g.B ? teamName(g.B) : 'Bye'} ${g.B ? fmtS(st.vY) : ''}${pct ? ` · ${pct}` : ''} · ${on ? 'on screen' : 'open this matchup'}`,
-            onclick: (e) => { e.stopPropagation(); go(); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } },
-            line(g.A, st.vX, !pre && st.vX >= st.vY), line(g.B, st.vY, !pre && st.vY > st.vX),
+        const st = g.st, pre = st.state === 'proj', go = () => openGame(g), I = PB ? PB.of(g) : {};
+        const on = g.B ? viewId != null && g.m.matchup_id === viewId : viewRid != null && g.A.roster_id === viewRid;
+        const line = (R, v, lead, sd) => h('div', { class: `rmt${lead ? ' lead' : ''}${R && R.roster_id === me ? ' me' : ''}`, title: R ? `${sd ? `${sd} seed \u00b7 ` : ''}${teamName(R)} ${fmtS(v)}` : 'Bye' },
+            R ? avatarEl(R, 'xs') : h('span'), h('span', { class: 'nm' }, sd ? h('span', { class: 'rsd mono' }, String(sd)) : null, R ? teamName(R) : 'Bye'), h('span', { class: 'sc mono' }, R ? fmtS(v) : ''));
+        const act = { role: 'button', tabindex: '0', 'aria-current': on ? 'true' : null, 'data-focus': `murail:${g.m.matchup_id ?? `r${g.m.roster_id}`}`,
+            onclick: (e) => { e.stopPropagation(); go(); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } };
+        // a bye is one line: the team, then where it goes
+        if (!g.B) return h('div', { class: `rmg bye${on ? ' on' : ''}`, ...act, title: `${teamName(g.A)} ${fmtS(st.vX)} \u00b7 ${I.tip || 'No game this week: a bye'} \u00b7 open this team\u2019s week` },
+            line(g.A, st.vX, true, I.sA), h('div', { class: 'rms mono' }, h('span', { class: 'rst' }, I.bye || muTag(st))));
+        const pct = st.state === 'fin' ? '' : `${st.wX}% \u2013 ${100 - st.wX}%`;
+        return h('div', { class: `rmg${on ? ' on' : ''}`, ...act,
+            title: `${I.label ? `${I.label[0].toUpperCase()}${I.label.slice(1)} \u00b7 ` : ''}${teamName(g.A)} ${fmtS(st.vX)} v ${teamName(g.B)} ${fmtS(st.vY)}${pct ? ` \u00b7 ${pct}` : ''} \u00b7 ${on ? 'on screen' : 'open this matchup'}` },
+            I.label ? h('div', { class: 'rmp' }, I.label) : null,
+            line(g.A, st.vX, !pre && st.vX >= st.vY, I.sA), line(g.B, st.vY, !pre && st.vY > st.vX, I.sB),
             // between windows "10 TO PLAY" would not fit beside the line and the number in 160px: "10 LEFT", the rest in the tip
-            h('div', { class: 'rms mono' }, st.state === 'live' ? h('span', { class: 'rst lv' }, '● LIVE')
+            h('div', { class: 'rms mono' }, st.state === 'live' ? h('span', { class: 'rst lv' }, '\u25cf LIVE')
                 : st.state === 'idle' ? h('span', { class: 'rst', title: `${st.leftN} starters still to play` }, `${st.leftN} LEFT`) : h('span', { class: 'rst' }, muTag(st)), railOdds(g)));
     };
     const mine = games.filter((g) => g.mine), rest = games.filter((g) => !g.mine);
+    const head = (t, sub) => h('h4', null, t, sub ? h('small', null, sub) : null);
+    const groups = PB ? PB.order.map((k) => [PB.heads[k], rest.filter((g) => PB.of(g).k === k).sort((x, y) => PB.of(x).ord - PB.of(y).ord)])
+        : [[['The league', null], rest]];
     return h('div', { class: 'card murail' },
-        h('button', { class: 'ram', type: 'button', onclick: (e) => { e.stopPropagation(); S.ui.muPick = false; S.ui.muView = 'all'; render(); } }, 'All matchups', h('span', null, `${games.length} games`)),
-        mine.length ? h('h4', null, 'Your matchup') : null, ...mine.map(cell),
-        rest.length ? h('h4', null, 'The league') : null, ...rest.map(cell));
+        h('button', { class: 'ram', type: 'button', onclick: (e) => { e.stopPropagation(); S.ui.muPick = false; S.ui.muView = 'all'; render(); } }, 'All matchups', h('span', null, `${games.filter((g) => g.B).length} games`)),   // a bye is not a game
+        mine.length ? head('Your matchup') : null, ...mine.map(cell),
+        ...groups.flatMap(([[t, sub], gs]) => (gs.length ? [head(t, sub), ...gs.map(cell)] : [])));
 }
 function muTabBar(on) {
     return h('div', { class: 'span2 mutabs' }, h('div', { class: 'ptabs', role: 'tablist' },
@@ -11565,6 +11770,16 @@ function lgStandingsTab() {
         for (const m of ms) { const o = ms.find((x) => x.matchup_id === m.matchup_id && x.roster_id !== m.roster_id); if (!o) continue; const e = oppRank[m.roster_id] || (oppRank[m.roster_id] = { sum: 0, n: 0 }); e.sum += rk[o.roster_id]; e.n++; }
     }
     const oppRankOf = (rid) => (oppRank[rid] && oppRank[rid].n ? oppRank[rid].sum / oppRank[rid].n : null);
+    // The streak (the user, 2026-12-14: "no streak?"; picked B, its own column in Record): the run of one result the
+    // season ends on, over the weeks W–L counts, so the week in progress is in it as projected when W–L has it.
+    const streakOf = (t) => { const r = t.results || [], last = r[r.length - 1]; if (!last) return null;
+        let n = 0; while (n < r.length && r[r.length - 1 - n] === last) n++;
+        const wkAt = (i) => SH.weeks[i] ?? i + 1, from = wkAt(r.length - n), to = wkAt(r.length - 1);
+        return { r: last, n, from, to, sort: last === 'W' ? n : last === 'L' ? -n : 0 }; };
+    const streakEl = (t) => { const k = streakOf(t); if (!k) return m('—', 'dim');
+        const did = k.r === 'W' ? 'Won' : k.r === 'L' ? 'Lost' : 'Tied';
+        const tail = live && k.to === S.curWeek ? ` (${S.curWeek} ${liveWord()})` : '';
+        return h('span', { class: `mono ${k.r === 'W' ? 'green' : k.r === 'L' ? 'red' : 'dim'}`, title: `${did} ${k.n === 1 ? `week ${k.to}` : `${k.n} straight · weeks ${k.from}–${k.to}`}${tail}` }, `${k.r}${k.n}`); };
 
     const allScores = rows.flatMap(t => t.scores);
     const lo = Math.min(...allScores), hi = Math.max(...allScores);
@@ -11606,13 +11821,14 @@ function lgStandingsTab() {
 
     const LENS = {
         record: {
-            head: [['PF', null, (t) => t.pointsFor], ['PA', null, (t) => t.pointsAgainst], ['All-play', 'Your record against every team every week — the schedule removed', (t) => t.allPlayPct],
+            head: [['Streak', 'The run of wins or losses the season is on', (t) => { const k = streakOf(t); return k ? k.sort : null; }],
+                ['PF', null, (t) => t.pointsFor], ['PA', null, (t) => t.pointsAgainst], ['All-play', 'Your record against every team every week — the schedule removed', (t) => t.allPlayPct],
                 ['Expected → actual', 'All-play expected wins, then what you actually won', [['Expected', (t) => t.wins + 0.5 * t.ties - t.luck], ['actual', (t) => t.wins + 0.5 * t.ties]]],
                 ['Luck', 'Wins minus what all-play expected of you', (t) => t.luck], ['Sched pts', 'Points faced against the league average', (t) => t.schedulePoints],
                 ['Opp rank', `The average weekly scoring rank of the opponents you have met, out of ${nTeams}: 1 would be the week’s top scorer every week, ${nTeams} the lowest`, (t) => oppRankOf(t.rosterId)],
                 ['1-score', 'Record in games decided by under 10', (t) => t.oneScoreW - t.oneScoreL + t.oneScoreW / 100], ['Highs', 'Weeks you were the league top scorer', (t) => t.weeklyHighs || 0],
                 ['Unluckiest week', 'Your highest-scoring loss', (t) => (t.unluckiest ? t.unluckiest.points : null)]],
-            row: t => [[m(fmt1(t.pointsFor)), live && wk[t.rosterId] ? h('span', { class: 'lvsub' }, `+${fmt1(wkPts(t.rosterId))} ${liveWeekProjects() ? 'proj' : 'live'}`) : null],   // the figure the total beside it added
+            row: t => [streakEl(t), [m(fmt1(t.pointsFor)), live && wk[t.rosterId] ? h('span', { class: 'lvsub' }, `+${fmt1(wkPts(t.rosterId))} ${liveWeekProjects() ? 'proj' : 'live'}`) : null],   // the figure the total beside it added
                 [m(fmt1(t.pointsAgainst), 'dim'), live && wkOpp(t.rosterId) ? h('span', { class: 'lvsub' }, `+${fmt1(countedPoints(wkOpp(t.rosterId)))}`) : null],
                 h('span', { class: 'mono', title: `${pc(t.allPlayPct)} of every possible matchup won` }, `${Math.round(t.allPlayW)}–${Math.round(t.allPlayL)}`),
                 svDumb(t),
@@ -11785,13 +12001,29 @@ function raceEnsure() {
 const PO_AS = [['table', 'Table', 'Each team’s chances: seeds, the odds, and what this week is worth'], ['bracket', 'Bracket', 'The playoff bracket: who plays whom, week by week, and the chances along the way']];
 const BK_N = 4000;
 const bkPair = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
-function poBracketData() {   // Sleeper's winners bracket (provisional until the regular season ends); five minutes fresh
-    const B = S.poBr; if (B && B.league === S.leagueId && (B.busy || Date.now() - B.at < 300000)) return B;
+// Sleeper's winners bracket (provisional until the regular season ends), or with `lower` its lower one (the Toilet
+// Bowl or the Consolation bracket, the same shape); five minutes fresh
+function poBracketData(lower) {
+    const key = lower ? 'poLb' : 'poBr', path = lower ? 'losers_bracket' : 'winners_bracket';
+    const B = S[key]; if (B && B.league === S.leagueId && (B.busy || Date.now() - B.at < 300000)) return B;
     const was = B && B.league === S.leagueId ? B.data : null;
-    S.poBr = { league: S.leagueId, busy: true, at: Date.now(), data: was };
-    rest(`${API}/league/${S.leagueId}/winners_bracket`).then((d) => { S.poBr = { league: S.leagueId, at: Date.now(), data: Array.isArray(d) ? d : [] }; render(); })
-        .catch(() => { S.poBr = { league: S.leagueId, at: Date.now(), data: was, err: true }; render(); });
-    return S.poBr;
+    S[key] = { league: S.leagueId, busy: true, at: Date.now(), data: was };
+    rest(`${API}/league/${S.leagueId}/${path}`).then((d) => { S[key] = { league: S.leagueId, at: Date.now(), data: Array.isArray(d) ? d : [] }; render(); })
+        .catch(() => { S[key] = { league: S.leagueId, at: Date.now(), data: was, err: true }; render(); });
+    return S[key];
+}
+// Sleeper's seeds once its bracket is drawn, rid → seed: the bracket view's numbers (its default rules, byes first).
+// Null before the regular season is over, or while the bracket is read. Worked out once a bracket.
+const poSeedMemo = new WeakMap();
+function poDrawSeeds() {
+    const rounds = playoffRounds(); if (!rounds || S.curWeek <= regSeasonEnd()) return null;
+    const wb = (poBracketData() || {}).data; if (!wb) return null;
+    if (poSeedMemo.has(wb)) return poSeedMemo.get(wb);
+    const sd = currentSeeds(false, undefined, poDefaultRules());
+    if (!sd) return null;   // the season's results are still being read
+    const D = bkDraw(wb, (rid) => (sd[rid] ? sd[rid].n : 99), 2 ** rounds.length, rounds.length, (rid) => pf(rosterById(rid))), out = {};
+    D.teams.forEach((rid, i) => { out[rid] = i + 1; });
+    poSeedMemo.set(wb, out); return out;
 }
 // The chances' one slow input: each position's spread, from the season so far (the season sim's pools, built once a
 // week and kept). The bracket itself never waits for it.
@@ -11984,7 +12216,7 @@ function poBracketView(live) {
     }
     // the title: the happy path's champion on top, then every team's chance as the bracket plays out
     const [fa, fb] = P[R - 1].games[0], champ = P[R - 1].wins[0];
-    kids.push(h('div', { class: 'pbkh', style: `grid-column:${2 * R};grid-row:1` }, 'Title', h('small', null, 'each team’s chance')));
+    kids.push(h('div', { class: 'pbkh pbtth' }, 'Title', h('small', null, 'each team’s chance')));   // placed by the CSS: the right column, or under the bracket when the card is narrow
     const titleRows = title ? Object.entries(title.champ).map(([rid, c]) => [+rid, c / title.n]) : [];
     for (const rid of Object.values(seedRid)) if (!titleRows.some(([x]) => x === rid)) titleRows.push([rid, 0]);
     titleRows.sort((a, b) => b[1] - a[1] || seedOf(a[0]) - seedOf(b[0]));
@@ -11992,7 +12224,7 @@ function poBracketView(live) {
     const champEl = h('div', { class: `pbchamp${me(champ) ? ' me' : ''}`, title: `${teamName(rosterById(champ))}: the title, if each game goes the way it is projected${Object.keys(picks).length ? ' or picked' : ''}` },
         h('div', { class: 'pbclab' }, results[bkPair(fa, fb)] != null ? 'Champion' : 'Projected champion'),
         h('div', { class: 'pbcrow' }, h('span', { class: 'pbsd' }, seedOf(champ) < 99 ? seedOf(champ) : ''), avatarEl(rosterById(champ), 'sm'), h('span', { class: 'pbnm' }, teamName(rosterById(champ)))));
-    kids.push(h('div', { class: 'pbttl', style: `grid-column:${2 * R};grid-row:2 / span ${rows}` }, champEl, ...(title ? titleRows.map(([rid, v]) => h('div', { class: `pbtr${me(rid) ? ' me' : ''}`, title: `${teamName(rosterById(rid))} wins the title: ${pc(v)}` },
+    kids.push(h('div', { class: 'pbttl' }, champEl, ...(title ? titleRows.map(([rid, v]) => h('div', { class: `pbtr${me(rid) ? ' me' : ''}`, title: `${teamName(rosterById(rid))} wins the title: ${pc(v)}` },
         h('span', { class: 'pbsd' }, seedOf(rid) < 99 ? seedOf(rid) : ''), h('span', { class: 'pbnm' }, teamName(rosterById(rid))), h('span', { class: 'pbpc' }, v ? pc(v) : '—'),
         h('span', { class: 'pbbar' }, h('i', { style: `width:${Math.round(v / topV * 100)}%` })))) : [h('span', { class: 'dim' }, B.err ? 'The chances could not be worked out.' : 'Working out each team’s chance…')])));
     // under the bracket: what a fixed bracket would have done, the picks, the placement games, Sleeper's own draw
@@ -12026,7 +12258,8 @@ function poBracketView(live) {
             if (B.pools && !M.t.has(tKey)) M.t.set(tKey, bkSim(B, first, seedOf, rounds, reseed, forced, BK_N, known, M.lp));
         } catch (e) { console.warn(TAG, 'bracket chances:', e.message); B.err = true; } finally { M.busy = false; } render(); }, 0); }
     return h('div', { class: 'pbk-wrap' },
-        h('div', { class: 'pbk', style: `grid-template-columns:${Array.from({ length: R }, () => 'minmax(0, 1fr)').join(' 24px ')} 236px;grid-template-rows:auto repeat(${rows}, minmax(64px, auto))` }, ...kids),
+        // the columns with the Title on the right (--pbcw) and without it (--pbcn); league.css picks by the card's width
+        h('div', { class: `pbk r${Math.min(R, 4)}`, style: `--pbcn:${Array.from({ length: R }, () => 'minmax(0, 1fr)').join(' 24px ')};--pbcw:var(--pbcn) 236px;grid-template-rows:auto repeat(${rows}, minmax(64px, auto))` }, ...kids),
         ...under,
         h('div', { class: 'pbft' }, ...foot),
         placeOpen && place.length ? h('div', { class: 'pbplace' }, ...place.map(placeBox)) : null,
@@ -13666,6 +13899,57 @@ function quarterLabel(k) {
     return /^\d$/.test(k.q || '') ? `Q${k.q}` : 'LIVE';
 }
 // A short live line, per position — enough to tell whether he is having a day.
+// ── a D/ST's points, split the way they are earned ───────────────────────────
+// What the defence did, play by play (sacks, takeaways, tackles for loss, three-and-outs, scores), and the
+// brackets for the points and yards it allowed, which keep moving until the whistle. Sacks, INTs and points
+// allowed were all the line used to say, and TB's 12.75 in week 14 came from ten things. The line under the
+// name is the two totals; pointing at it lists every stat and its points, adding up to Sleeper's number (the
+// user picked this, 2026-12-14).
+const DST_ALLOW = /^(pts_allow|yds_allow)_/;
+function dstSplit(st) {
+    const sc = (S.league && S.league.scoring_settings) || {}, rows = [];
+    let plays = 0, allowed = 0;
+    for (const k in sc) {
+        const w = sc[k], v = st && st[k];
+        if (typeof w !== 'number' || !w || typeof v !== 'number' || !v) continue;
+        const pts = v * w, al = DST_ALLOW.test(k);
+        if (al) allowed += pts; else plays += pts;
+        rows.push({ k, v, pts, al });
+    }
+    rows.sort((x, y) => (x.al - y.al) || (y.pts - x.pts));
+    return { plays, allowed, total: plays + allowed, rows };
+}
+// +4.25, −5, 0: points to the cent, a real minus sign, no trailing zeros
+const sgnPts = (x) => { const r = Math.round(x * 100) / 100; return r > 0 ? `+${r}` : r < 0 ? `\u2212${-r}` : '0'; };
+// pts_allow_28_34 → 28–34 · yds_allow_550p → 550+ · pts_allow_0 → 0
+const dstTier = (k) => k.replace(DST_ALLOW, '').replace(/p$/, '+').replace('_', '\u2013');
+// The line itself: two totals, coloured by their sign and said in words, with every stat behind them on hover.
+function dstLineEl(pid, st) {
+    if (!st) return null;
+    const d = dstSplit(st), tone = (x) => x > 0.004 ? 'up' : x < -0.004 ? 'dn' : 'zero';
+    const el = h('span', { class: 'dstl', 'data-dst': pid, tabindex: '0', 'aria-label': `${pname(pid)}: ${sgnPts(d.plays)} from plays, ${sgnPts(d.allowed)} from points and yards allowed. ${d.rows.map(r => `${dstRowLabel(r, st)} ${sgnPts(r.pts)}`).join(', ')}.` },
+        h('span', { class: 'gsa' }, 'plays ', h('b', { class: tone(d.plays) }, sgnPts(d.plays))), ' \u00b7 ',
+        h('span', { class: 'gsa' }, 'allowed ', h('b', { class: tone(d.allowed) }, sgnPts(d.allowed))));
+    el._dst = st;
+    return el;
+}
+function dstRowLabel(r, st) {
+    if (r.al) { const raw = /^pts/.test(r.k) ? st.pts_allow : st.yds_allow, what = /^pts/.test(r.k) ? 'points' : 'yards';
+        return raw != null ? `${fmt0(raw)} ${what} (${dstTier(r.k)})` : `${what[0].toUpperCase()}${what.slice(1)} allowed ${dstTier(r.k)}`; }
+    return scLabel(r.k);
+}
+function dstCard(pid, st) {
+    const d = dstSplit(st), num = (x) => h('td', { class: `r ${x > 0.004 ? 'up' : x < -0.004 ? 'dn' : ''}` }, sgnPts(x));
+    const row = (r) => h('tr', null, h('td', null, dstRowLabel(r, st)), h('td', { class: 'c' }, r.al || r.v === 1 ? '' : fmt0(r.v)), num(r.pts));
+    const grp = (t, x) => h('tr', { class: 'grp' }, h('td', { colspan: 2 }, t), num(x));
+    const plays = d.rows.filter(r => !r.al), allowed = d.rows.filter(r => r.al);
+    return [h('div', { class: 'oc-h' }, h('b', null, `${pname(pid)} \u00b7 ${fmtS(d.total)}`), h('span', null, 'your league’s scoring')),
+        h('table', { class: 'dstt' },
+            grp('From plays', d.plays), ...(plays.length ? plays.map(row) : [h('tr', null, h('td', { colspan: 3, class: 'none' }, 'Nothing yet'))]),
+            grp('From what it allowed', d.allowed), ...(allowed.length ? allowed.map(row) : [h('tr', null, h('td', { colspan: 3, class: 'none' }, 'Worth nothing in your league so far'))]),
+            h('tr', { class: 'sum' }, h('td', { colspan: 2 }, 'Total'), h('td', { class: 'r' }, fmtS(d.total)))),
+        h('div', { class: 'oc-ft' }, 'Points and yards allowed count in tiers, and the tier can change until the game ends.')];
+}
 function gameStatText(pid) { const a = gameStatAtoms(pid); return a ? a.join(', ') : null; }
 function gameStatAtoms(pid, stats) {
     const line = stats ? { stats } : statLine(pid, 'wkActual'); if (!line || !line.stats) return null;
@@ -13686,9 +13970,8 @@ function gameStatAtoms(pid, stats) {
         if (n('fga')) out.push(`${fmt0(n('fgm'))}/${fmt0(n('fga'))} FG`);
         if (n('xpa')) out.push(`${fmt0(n('xpm'))}/${fmt0(n('xpa'))} XP`);
     } else if (pos === 'DEF') {
-        if (n('sack')) out.push(`${fmt0(n('sack'))} sck`);
-        if (n('int')) out.push(`${fmt0(n('int'))} INT`);
-        if (st.pts_allow != null) out.push(`${fmt0(st.pts_allow)} pts alw`);
+        // a D/ST's points the way they are earned; every stat behind them is in dstCard
+        const d = dstSplit(st); out.push(`plays ${sgnPts(d.plays)}`, `allowed ${sgnPts(d.allowed)}`);
     }
     // Three clauses is the whole budget — the most telling ones come first.
     return out.length ? out.slice(0, 3) : null;
@@ -13729,7 +14012,8 @@ function gameSub(pid) {
     // other side's offence for a defence). The second is his box score, each
     // stat kept whole so the line only ever breaks between them.
     const pos = ppos(pid);
-    const atoms = () => { const a = gameStatAtoms(pid) || []; return a.length ? h('span', { class: 'gsline' }, ...a.flatMap((x, i) => [i ? ' ' : '', h('span', { class: 'gsa' }, `${i ? '\u00b7 ' : ''}${x}`)])) : null; };
+    const atoms = () => { if (pos === 'DEF') { const ln = dstLineEl(pid, (statLine(pid, 'wkActual') || {}).stats); return ln ? h('span', { class: 'gsline' }, ln) : null; }
+        const a = gameStatAtoms(pid) || []; return a.length ? h('span', { class: 'gsline' }, ...a.flatMap((x, i) => [i ? ' ' : '', h('span', { class: 'gsa' }, `${i ? '\u00b7 ' : ''}${x}`)])) : null; };
     const scoreEl = () => { if (!k || k.hs == null || k.as == null || !pl.team) return null;
         const home = pl.team === k.home, mine = home ? k.hs : k.as, theirs = home ? k.as : k.hs;
         return h('span', { class: 'gsscore' }, ' ', h('b', null, String(mine)), '\u2013', String(theirs)); };
@@ -13768,22 +14052,144 @@ async function loadDefRanks() {
     } catch (e) { console.warn(TAG, 'defRanks:', e.message); S.defRanks = {}; }
     finally { S.defRanksLoading = false; }
 }
-// One defence against one position: its rank, its tier (the eight stingiest red, 9th–12th amber, the eight most
-// generous green) and how many teams were ranked, so the last is "the most" and not "the 1st-most".
-function defRank(pos, team) {
-    const m = S.defRanks && S.defRanks[pos], rk = m && team ? m[team] : null; if (!rk) return null;
-    return { rank: rk, n: Object.keys(m).length, tier: rk <= 8 ? 'r0' : rk <= 12 ? 'a' : rk >= 25 ? 'g' : 'n', opp: team, pos, pg: ((S.defPg || {})[pos] || {})[team] };
+// ── what each team gives up, in this league's scoring ───────────────────────
+// (the user, 2026-12-14, of "@ JAX 4th" on PIT D/ST's row: "help me understand that in terms of points vs league
+// average, points for players average or some other useful metric?", then picked a card behind the rank.)
+// Sleeper's fan_pts_allow_<pos> is counted in Sleeper's default scoring. This league also scores a D/ST's
+// three-and-outs, tackles for loss, passes defended, fourth-down stops and yards tiers, so JAX, 4th on Sleeper's
+// count against D/STs, is 7th on this league's, and half PPR moves the other positions a few places too. From
+// week OPP_FROM every rank is counted here instead: each team's points at each position, week by week, from the
+// past weeks' stats the season sim already reads (tsPools), scored this league's way. Two yardsticks:
+//  - a game against him, against the average of every game (pg against lg);
+//  - against their usual: each side's points that week less its own average in its OTHER games, averaged over
+//    the games against him (diff). That one does not care who happened to be on his schedule.
+// Before then there is too little to count, and Sleeper's ranks stand (loadDefRanks), with no card.
+const OPP_FROM = 5;
+function oppTableOf(grp, opp) {
+    const avg = (a) => a.length ? a.reduce((t, x) => t + x, 0) / a.length : null, out = {};
+    let thru = 0; for (const T in opp) for (const w in opp[T]) thru = Math.max(thru, +w);
+    for (const pos of TS_POS) {
+        const g = grp[pos] || {}, wk = {}, games = {};
+        if (Object.keys(g).length < 20) continue;   // no lines at the position (a fetch that failed): nothing to rank on
+        // a team's points at the position each week it played: nobody there with a line is 0
+        for (const T in opp) { wk[T] = {}; for (const w in opp[T]) wk[T][w] = (g[T] || {})[w] || 0; }
+        for (const T in opp) for (const w in opp[T]) {
+            const others = Object.keys(wk[T]).filter((x) => x !== w).map((x) => wk[T][x]);
+            (games[opp[T][w]] = games[opp[T][w]] || []).push({ w: +w, unit: T, pts: wk[T][w], usual: avg(others) });
+        }
+        const teams = Object.keys(games); if (teams.length < 20) continue;
+        const pg = {}, diff = {}, under = {}, judged = {}, all = [];
+        for (const D of teams) {
+            const G = games[D].sort((a, b) => a.w - b.w), ds = G.filter((x) => x.usual != null).map((x) => x.pts - x.usual);
+            pg[D] = avg(G.map((x) => x.pts)); diff[D] = avg(ds); under[D] = ds.filter((d) => d < 0).length; judged[D] = ds.length; all.push(...G.map((x) => x.pts));
+        }
+        const order = teams.slice().sort((a, b) => pg[a] - pg[b] || (a < b ? -1 : 1)), rank = {}; order.forEach((D, i) => { rank[D] = i + 1; });
+        out[pos] = { n: teams.length, rank, order, pg, diff, under, judged, games, thru, lg: avg(all), side: Object.fromEntries(Object.keys(wk).map((T) => [T, avg(Object.values(wk[T]))])) };
+    }
+    return out;
 }
+function oppTable() {
+    const R = S.tsPools; if (!R || !R.grp || !(S.curWeek >= OPP_FROM)) return null;
+    if (!S.oppTab || S.oppTab.key !== R.key) S.oppTab = { key: R.key, pos: oppTableOf(R.grp, R.opp) };
+    return S.oppTab;
+}
+// Asked once a league and week. Until it lands a rank is held back, rather than drawn on Sleeper's count and
+// changed a second later; if it fails, Sleeper's stand. True while it is on its way.
+function oppAsk() {
+    if (!(S.curWeek >= OPP_FROM) || !S.leagueId || !S.league) return false;
+    const k = `${S.leagueId}:${S.curWeek}`;
+    if (S.oppAsked === k) return !S.oppFailed && !oppTable();
+    S.oppAsked = k; S.oppFailed = false;
+    tsPools().then(() => { const T = oppTable(); if (!T || !Object.keys(T.pos).length) S.oppFailed = true; render(); })
+        .catch((e) => { console.warn(TAG, 'opponent points:', e.message); S.oppFailed = true; render(); });
+    return !oppTable();
+}
+// One defence against one position: its rank, its tier (the eight stingiest red, 9th–12th amber, the eight most
+// generous green) and how many teams were ranked, so the last is "the most" and not "the 1st-most". ours: counted
+// in this league's scoring, with the card behind it.
+const defTier = (rk) => rk <= 8 ? 'r0' : rk <= 12 ? 'a' : rk >= 25 ? 'g' : 'n';
+function defRank(pos, team) {
+    const T = oppTable(), t = T && T.pos[pos];
+    if (t) { const rk = team ? t.rank[team] : null; return rk ? { rank: rk, n: t.n, tier: defTier(rk), opp: team, pos, pg: t.pg[team], ours: true } : null; }
+    if (oppAsk()) return null;
+    const m = S.defRanks && S.defRanks[pos], rk = m && team ? m[team] : null; if (!rk) return null;
+    return { rank: rk, n: Object.keys(m).length, tier: defTier(rk), opp: team, pos, pg: ((S.defPg || {})[pos] || {})[team] };
+}
+// a game, what each team gives up to the position: this league's count when it is in hand, else Sleeper's
+const defPgOf = (pos) => { const T = oppTable(); return T && T.pos[pos] ? T.pos[pos].pg : (S.defPg || {})[pos]; };
 const defPlural = (pos) => pos === 'DEF' ? 'D/STs' : `${posLabel(pos)}s`;
 // "3rd-fewest", "fewest", "2nd-most", "most"
 const defWord = (i) => i.rank === 1 ? 'fewest' : i.rank === i.n ? 'most' : i.rank <= i.n / 2 ? `${ordinal(i.rank)}-fewest` : `${ordinal(i.n + 1 - i.rank)}-most`;
-const defTip = (i) => `${i.opp} allow the ${defWord(i)} fantasy points a game to ${defPlural(i.pos)} (${S.defRanksSeason} season)`;
-const defRankEl = (pos, team) => { const i = defRank(pos, team); return i ? h('span', { class: `oprk ${i.tier}`, title: defTip(i) }, ordinal(i.rank)) : null; };
+const defTip = (i) => `${i.opp} allow the ${defWord(i)} fantasy points a game to ${defPlural(i.pos)} (${i.ours ? `${S.season} season, your league’s scoring` : `${S.defRanksSeason} season`})`;
+// The rank's words; with this league's numbers, the card behind it instead of a title (tipShow → oppCard).
+const defAttrs = (i, pid, before) => i.ours ? { 'data-opp': `${i.pos}|${i.opp}|${pid || ''}`, 'aria-label': (before || '') + defTip(i) } : { title: (before || '') + defTip(i) };
+const defRankEl = (pos, team, pid) => { const i = defRank(pos, team); return i ? h('span', { class: `oprk ${i.tier}${i.ours ? ' hov' : ''}`, ...defAttrs(i, pid) }, ordinal(i.rank)) : null; };
 function oppRankInfo(pid, week) {
     const g = gameOf(pid, week ?? S.week); if (!g) return null;
     return defRank(ppos(pid), g.opp);
 }
-const oppRankEl = (pid, week) => { const g = gameOf(pid, week); return g ? defRankEl(ppos(pid), g.opp) : null; };
+const oppRankEl = (pid, week) => { const g = gameOf(pid, week); return g ? defRankEl(ppos(pid), g.opp, pid) : null; };
+// The card behind a rank: where the team sits among all of them, what it gives up against the average and against
+// their usual, the player's own average less that, and its games one by one, each side's usual marked on its bar
+// (the user, on the plain-numbers version: "what is that pts differential? help me better understand").
+function oppCard(pos, team, pid) {
+    const T = oppTable(), t = T && T.pos[pos], i = defRank(pos, team);
+    if (!t || !i || !i.ours || !t.games[team]) return [h('p', null, i ? defTip(i) : '')];
+    const dst = pos === 'DEF', pl = defPlural(pos), v = t.pg[team], d = t.diff[team], B = (x) => h('b', null, x);
+    const more = (x) => x <= 0 ? 'fewer' : 'more', word = { r0: 'tough', a: 'fairly tough', n: 'average', g: 'soft' }[i.tier];
+    const kids = [h('div', { class: 'oc-h' }, h('b', null, `${team} against ${pl}`), h('span', null, `${defWord(i)} of ${i.n} · `, h('em', { class: i.tier }, word))),
+        oppStrip(t, team, i),
+        h('p', null, dst ? 'D/STs score ' : `A team’s ${pl} score `, B(fmt1(v)), ` a game against ${team}. The average is `, B(fmt1(t.lg)), ', so that’s ', B(fmt1(Math.abs(v - t.lg))), ` ${more(v - t.lg)}.`)];
+    if (d != null) { const k = d < 0 ? t.under[team] : t.judged[team] - t.under[team];
+        kids.push(h('p', null, dst ? 'A D/ST scores ' : `A team’s ${pl} score `, B(fmt1(Math.abs(d))), ` ${more(d)} against ${team} than in ${dst ? 'its' : 'their'} other games (`, B(String(k)), ` of ${t.judged[team]} came in ${d < 0 ? 'under' : 'over'}).`)); }
+    kids.push(oppMine(t, pos, team, pid, d), oppBars(t, team, i, dst), h('div', { class: 'oc-ft' }, `Weeks 1–${t.thru} · your league’s scoring`));
+    return kids;
+}
+// his own average less what the team takes off it: all of it for a D/ST, and for a player at a position several
+// share, his share of his team's points there
+function oppMine(t, pos, team, pid, d) {
+    const o = pid && S.tsPools && S.tsPools.ppg ? S.tsPools.ppg[pid] : null, side = (P(pid) || {}).team;
+    if (!o || o[1] < 2 || d == null || !side || side === team) return null;
+    const a = o[0] / o[1], all = t.side[side], share = pos === 'DEF' ? 1 : all > 0 ? Math.max(0, Math.min(1, a / all)) : 1, x = d * share, B = (s) => h('b', null, s);
+    return share >= 0.9 ? h('p', null, `${pname(pid)} averages `, B(fmt1(a)), `; ${fmt1(Math.abs(d))} ${d <= 0 ? 'fewer' : 'more'} is about `, B(fmt1(a + x)), '.')
+        : h('p', null, `${pname(pid)} averages `, B(fmt1(a)), ', about ', B(`${Math.round(share * 100)}%`), ` of ${side}’s ${posLabel(pos)} points: about `, B(fmt1(Math.abs(x))), ` ${x <= 0 ? 'fewer' : 'more'}, `, B(fmt1(a + x)), '.');
+}
+const ocText = (attrs, s) => sv('text', attrs, document.createTextNode(s));
+// every team on one line, fewest to most, the average marked and this one named
+function oppStrip(t, team, i) {
+    const W = 296, H = 54, L = 8, R = 8, y = 24, lo = t.pg[t.order[0]], hi = t.pg[t.order[t.n - 1]], x = (v) => L + (v - lo) / ((hi - lo) || 1) * (W - L - R);
+    const g = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', class: 'ocs', role: 'img', 'aria-label': `${team} ${fmt1(t.pg[team])} a game; the average ${fmt1(t.lg)}; from ${fmt1(lo)} to ${fmt1(hi)}` });
+    const ax = x(t.lg);
+    g.append(sv('line', { x1: L, x2: W - R, y1: y, y2: y, class: 'ax' }), sv('line', { x1: ax, x2: ax, y1: y - 10, y2: y + 10, class: 'avg' }), ocText({ x: ax, y: y + 22, 'text-anchor': 'middle' }, `avg ${fmt1(t.lg)}`));
+    if (ax - L > 40) g.append(ocText({ x: L, y: y + 22 }, fmt1(lo)));
+    if (W - R - ax > 40) g.append(ocText({ x: W - R, y: y + 22, 'text-anchor': 'end' }, fmt1(hi)));
+    t.order.forEach((D, k) => { if (D !== team) g.append(sv('circle', { cx: x(t.pg[D]), cy: y, r: 3.5, class: `d ${defTier(k + 1)}` })); });
+    const mx = x(t.pg[team]);
+    g.append(sv('circle', { cx: mx, cy: y, r: 5.5, class: `d me ${i.tier}` }), ocText({ x: Math.max(L + 22, Math.min(W - R - 22, mx)), y: y - 10, 'text-anchor': 'middle', class: 'lb' }, `${team} ${fmt1(t.pg[team])}`));
+    return h('div', { class: 'oc-c' }, h('div', { class: 'oc-cap' }, `All ${t.n} teams, fewest to most`), g);
+}
+// his games one by one: a bar for what each side scored against him, a tick at that side's usual, and his average
+// dashed across; one game that moves the average a point or more is named
+function oppBars(t, team, i, dst) {
+    const G = t.games[team], W = 296, H = 84, top = 12, base = 64, v = t.pg[team];
+    const lo = Math.min(0, ...G.map((x) => Math.min(x.pts, x.usual ?? x.pts))), hi = Math.max(1, ...G.map((x) => Math.max(x.pts, x.usual ?? 0)));
+    const y = (u) => top + (hi - u) / ((hi - lo) || 1) * (base - top), bw = W / G.length;
+    const g = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', class: 'ocb', role: 'img', 'aria-label': G.map((x) => `week ${x.w} ${x.unit} ${fmt1(x.pts)}${x.usual != null ? `, usual ${fmt1(x.usual)}` : ''}`).join('; ') });
+    const sum = G.reduce((s, x) => s + x.pts, 0); let big = null;
+    if (G.length >= 4) for (const x of G) { const rest = (sum - x.pts) / (G.length - 1); if (!big || Math.abs(v - rest) > Math.abs(v - big.rest)) big = { x, rest }; }
+    if (big && Math.abs(v - big.rest) < 1) big = null;
+    G.forEach((x, k) => {
+        const x0 = k * bw + 1.5, w = bw - 3, y0 = y(Math.max(x.pts, 0)), y1 = y(Math.min(x.pts, 0));
+        g.append(sv('rect', { x: x0, y: y0, width: w, height: Math.max(1.5, y1 - y0), rx: 2, class: 'b' }));
+        if (x.usual != null) g.append(sv('line', { x1: x0 - 1, x2: x0 + w + 1, y1: y(x.usual), y2: y(x.usual), class: 'u' }));
+        g.append(ocText({ x: x0 + w / 2, y: base + 14, 'text-anchor': 'middle' }, x.unit));
+        if (big && big.x === x) g.append(ocText({ x: x0 + w / 2, y: Math.min(y0, y(x.usual ?? x.pts)) - 3, 'text-anchor': 'middle', class: 'lb' }, fmt1(x.pts)));
+    });
+    g.append(sv('line', { x1: 0, x2: W, y1: y(0), y2: y(0), class: 'ax' }), sv('line', { x1: 0, x2: W, y1: y(v), y2: y(v), class: `pg ${i.tier}` }));
+    return h('div', { class: 'oc-c' }, h('div', { class: 'oc-cap' }, 'Game by game'),
+        h('p', { class: 'oc-key' }, `Bar: what each ${dst ? 'D/ST' : `team’s ${defPlural(i.pos)}`} scored against ${team}. Tick: ${dst ? 'its' : 'their'} usual. Dashed: ${team}’s ${fmt1(v)} a game.`), g,
+        big ? h('p', null, `Without ${big.x.unit}’s `, h('b', null, fmt1(big.x.pts)), ` in week ${big.x.w}, it’s `, h('b', null, fmt1(big.rest)), ' a game.') : null);
+}
 // The weeks a projection over more than one week sums: the rest of the season, or the playoff weeks still to come.
 // A single week has its opponent in Opp already.
 function projWeeks(basis) {
@@ -13800,18 +14206,20 @@ const MU_TILES = 4, MU_TILE_W = 31, MU_GAP = 3, MU_STRIP_W = 112;
 const muColW = (sp) => { const n = sp.to - sp.from + 1; return n <= MU_TILES ? n * MU_TILE_W + (n - 1) * MU_GAP + 14 : MU_STRIP_W; };
 // what his opponents in those weeks give his position, a game, on average: the column sorts on it, softest first
 function muAvg(pid, sp) {
-    const pg = (S.defPg || {})[ppos(pid)]; let t = 0, n = 0;
+    const pg = defPgOf(ppos(pid)); let t = 0, n = 0;
     if (pg) for (let w = sp.from; w <= sp.to; w++) { const g = gameOf(pid, w), v = g ? pg[g.opp] : null; if (v != null) { t += v; n++; } }
     return n ? t / n : null;
 }
 function muCell(pid, sp) {
-    const pos = ppos(pid); if (!S.schedule || !(P(pid) || {}).team || !(S.defRanks && S.defRanks[pos])) return null;
+    const pos = ppos(pid); if (!S.schedule || !(P(pid) || {}).team || !defPgOf(pos)) return null;
     const ws = []; for (let w = sp.from; w <= sp.to; w++) { const g = gameOf(pid, w); ws.push({ w, g, i: g ? defRank(pos, g.opp) : null }); }
     const tip = (x) => x.g ? `Week ${x.w} ${x.g.home ? 'vs ' : '@'}${x.g.opp}${x.i ? `: ${defTip(x.i)}` : ''}` : `Week ${x.w}: bye`;
-    if (ws.length <= MU_TILES) return h('div', { class: 'mts' }, ...ws.map(x => h('span', { class: `mt ${x.g ? (x.i ? x.i.tier : '') : 'bye'}`, title: tip(x) },
+    // a ranked week opens the opponent's card, as the rank does elsewhere
+    const at = (x) => x.g && x.i ? defAttrs(x.i, pid, `Week ${x.w} ${x.g.home ? 'vs ' : '@'}${x.g.opp}: `) : { title: tip(x) };
+    if (ws.length <= MU_TILES) return h('div', { class: 'mts' }, ...ws.map(x => h('span', { class: `mt ${x.g ? (x.i ? x.i.tier : '') : 'bye'}`, ...at(x) },
         h('b', null, x.g ? x.g.opp : 'BYE'), h('i', null, x.i ? ordinal(x.i.rank) : '\u2013'))));
     const tough = ws.filter(x => x.i && x.i.tier === 'r0').length, soft = ws.filter(x => x.i && x.i.tier === 'g').length;
-    return h('div', { class: 'mrun' }, h('div', { class: 'msc' }, ...ws.map(x => h('span', { class: `ms ${x.g ? (x.i ? x.i.tier : '') : 'bye'}`, title: tip(x) }))),
+    return h('div', { class: 'mrun' }, h('div', { class: 'msc' }, ...ws.map(x => h('span', { class: `ms ${x.g ? (x.i ? x.i.tier : '') : 'bye'}`, ...at(x) }))),
         h('span', { class: 'msum' }, `${tough} tough \u00b7 ${soft} soft`));
 }
 
@@ -13835,7 +14243,7 @@ function periodCluster(opts) {
             mi('Current week', `wk ${S.curWeek}`, ui.scope === 'weekly' && S.week === S.curWeek, false, () => pick('weekly', S.curWeek)),
             mi('Next week', S.curWeek < LAST_WEEK ? `wk ${S.curWeek + 1}` : '—', ui.scope === 'weekly' && S.week === S.curWeek + 1, !(S.curWeek < LAST_WEEK), () => pick('weekly', S.curWeek + 1))),
         h('div', { class: 'pdhd' }, 'ALL WEEKS'),
-        h('div', { class: 'pdscroll' }, ...Array.from({ length: LAST_WEEK }, (_, i) => i + 1).map(w => mi(`Week ${w}`, w === S.curWeek ? 'current' : '', ui.scope === 'weekly' && S.week === w, false, () => pick('weekly', w))))) : null;
+        (() => { const bye = myBye(); return pdScroll(Array.from({ length: LAST_WEEK }, (_, i) => i + 1).map(w => weekMi(mi, w, ui.scope === 'weekly' && S.week === w, () => pick('weekly', w), bye)), 'pd-weeks'); })()) : null;
     const lensClick = (k) => {
         const wasUsage = /^usage/.test(ui.basis);
         ui.basis = k;

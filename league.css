@@ -405,6 +405,8 @@
 .bl .mi.on { color: var(--ink); background: var(--card-2); }
 .bl .mi.off { opacity: .35; cursor: default; }
 .bl .mi .mono { color: var(--ink-3); font-size: 10.5px; }
+.bl .mi.po .mono { color: var(--ink-2); }   /* a playoff round, beside its week */
+.bl .mi.nolg:not(.on) { color: var(--ink-3); }   /* a week with no league game */
 .bl .pdhd { padding: 6px 12px 2px; font-size: 9.5px; font-weight: 800; letter-spacing: .1em; color: var(--ink-3); }
 .bl .pdhd.tp { border-top: 1px solid var(--line); padding-top: 7px; margin-top: 3px; }
 /* Past seasons in the time picker: a mode change, not a scrub, so they read
@@ -771,6 +773,11 @@
 .bl .pzroot { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); padding-top: 7px; border-top: 1px dashed var(--line-2); }
 .bl .pzroot > span:last-child { min-width: 0; }
 .bl .pzroot b { color: var(--ink); }
+/* your race line on top of Home's Standings; the whole race is the tab beside it */
+.bl .pzline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 7px 10px; margin: 0 0 10px; background: var(--card-2); border: 1px solid var(--line); border-left: 3px solid var(--teal); border-radius: 8px; font-size: 12.5px; color: var(--ink-2); }
+.bl .pzline .pzls b { color: var(--ink); }
+.bl .pzline .pzroot { border-top: 0; padding-top: 0; }
+.bl .pzline > .lnk { margin-left: auto; white-space: nowrap; }
 .bl .pzmg { display: grid; grid-template-columns: 108px repeat(2, minmax(0, 1fr)); gap: 3px; }
 .bl .pzmgh { display: flex; align-items: flex-end; min-width: 0; padding-bottom: 2px; }
 .bl .pzmgh.row { align-items: center; padding: 0; }
@@ -1201,6 +1208,9 @@
 .bl table.plog .dsub.zero { color: var(--ink-3); font-weight: 600; }
 .bl .wsl i.L.lo, .bl .wsl i.R.lo { background: #2e3947; opacity: 1; }
 .bl table.plog .phw { color: var(--ink); font-weight: 600; }
+/* a D/ST row: what the play credited it with, each with its points */
+.bl table.plog .why { font-size: 11px; font-weight: 600; color: var(--ink-2); margin-top: 2px; line-height: 1.5; }
+.bl table.plog .why .whyi { white-space: nowrap; }   /* not .st: that is the 8px status dot */
 .bl .lhw { position: sticky; top: 0; z-index: 3; background: var(--card); }
 .bl .sloth { position: sticky; top: 21px; z-index: 2; background: var(--card); padding: 7px 8px 4px; border-bottom: 1px solid var(--line-2); }
 .bl .plscroll thead th { background: var(--card); }
@@ -1730,6 +1740,46 @@
 .bl .bt-b span.mid { color: var(--ink); }
 .bl .bt-b span.bt-bl { background: none; border: 0; padding: 0 4px 0 0; color: var(--ink-3); font-family: var(--sans); font-size: 8.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .bl .bt-x { margin-top: 6px; font-size: 10.5px; color: var(--ink-3); }
+/* an opponent's rank, and the card behind it (oppCard): the points behind the rank, in the league's scoring */
+.bl .oprk.hov, .bl .mt[data-opp], .bl .ms[data-opp] { cursor: help; }
+.bl .oprk.hov { text-decoration: underline dotted; text-underline-offset: 2px; }
+.bl .btip.opp { width: 320px; }
+/* a D/ST's two totals (plays · allowed): the sign in words and colour, every stat behind them on hover */
+.bl .dstl { cursor: help; border-bottom: 1px dotted var(--ink-3); outline: none; }
+.bl .dstl:focus-visible { border-bottom-color: var(--teal); }
+.bl .dstl b { font-weight: 700; } .bl .dstl b.up { color: var(--green); } .bl .dstl b.dn { color: var(--red); } .bl .dstl b.zero { color: var(--ink-3); }
+.bl .btip.dst { width: 290px; }
+.bl table.dstt { width: 100%; border-collapse: collapse; font: 600 12px var(--mono); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.bl table.dstt td { padding: 2px 0; color: var(--ink); }
+.bl table.dstt td.r { text-align: right; white-space: nowrap; } .bl table.dstt td.c { color: var(--ink-3); width: 34px; text-align: right; padding-right: 10px; }
+.bl table.dstt td.up { color: var(--green); } .bl table.dstt td.dn { color: var(--red); }
+.bl table.dstt tr.grp td { font: 800 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding-top: 8px; }
+.bl table.dstt tr.grp td.r { font-family: var(--mono); letter-spacing: 0; text-transform: none; }
+.bl table.dstt tr.grp td.r.up { color: var(--green); } .bl table.dstt tr.grp td.r.dn { color: var(--red); }
+.bl table.dstt td.none { color: var(--ink-3); font-family: var(--sans); font-weight: 600; }
+.bl table.dstt tr.sum td { border-top: 1px solid var(--line-2); padding-top: 5px; font-weight: 700; }
+.bl .btip.opp p b { color: var(--ink); font-family: var(--mono); font-weight: 700; }
+.bl .oc-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.bl .oc-h b { font-size: 13.5px; font-weight: 900; color: var(--ink); }
+.bl .oc-h span { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.bl .oc-h em { font-style: normal; font-weight: 800; color: var(--ink-2); }
+.bl .oc-h em.r0 { color: var(--red); } .bl .oc-h em.a { color: var(--amber); } .bl .oc-h em.g { color: var(--green); }
+.bl .oc-c { margin: 2px 0 8px; }
+.bl .oc-cap { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.bl .btip p.oc-key { font-size: 11px; color: var(--ink-3); margin: 1px 0 2px; }
+.bl .ocs, .bl .ocb { display: block; overflow: visible; }
+.bl .ocs .ax, .bl .ocb .ax { stroke: var(--line-2); stroke-width: 1.5; }
+.bl .ocs .avg { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.bl .ocs .d { fill: var(--ink-3); stroke: #232b3d; stroke-width: 2; }
+.bl .ocs .d.r0 { fill: var(--red); } .bl .ocs .d.a { fill: var(--amber); } .bl .ocs .d.g { fill: var(--green); }
+.bl .ocs .d.me { stroke: var(--ink); }
+.bl .ocs text, .bl .ocb text { font: 600 10px var(--mono); fill: var(--ink-3); }
+.bl .ocs text.lb, .bl .ocb text.lb { fill: var(--ink); font-weight: 800; }
+.bl .ocb .b { fill: var(--ink-3); opacity: .7; }
+.bl .ocb .u { stroke: var(--ink); stroke-width: 2; }
+.bl .ocb .pg { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.bl .ocb .pg.r0 { stroke: var(--red); } .bl .ocb .pg.a { stroke: var(--amber); } .bl .ocb .pg.g { stroke: var(--green); }
+.bl .oc-ft { font-size: 11px; color: var(--ink-3); border-top: 1px solid var(--line-2); padding-top: 6px; margin-top: 2px; }
 /* the Players filter card: three fixed rows */
 .bl .filters.fbrow { row-gap: 8px; column-gap: 10px; }
 .bl .filters.fbrow + .filters.fbrow { margin-top: 8px; }
@@ -1904,7 +1954,7 @@
 .bl .gcpbh .shm, .bl .gctch .shm { font: 500 11px var(--mono); color: var(--ink-3); }
 /* play by play: the drives listed on the left (they set nothing: the list scrolls inside the open drive's height),
    the open drive on the right as a labelled total, column heads, then its plays */
-.bl .gcpbp .gccg { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 16px; min-height: 300px; }
+.bl .gcpbp .gccg { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 16px; height: 400px; }   /* one height for every drive: the plays scroll inside */
 .bl .gcpbp .gcdcol { position: relative; min-width: 0; border-right: 1px solid var(--line); padding-right: 12px; }
 .bl .gcpbp .gcdlh, .bl .gcpbp .gccolh, .bl .gcpbp .gcsum .eb, .bl .gcpbp .gcsum .cell span { font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
 .bl .gcpbp .gcdlh { padding: 0 8px 6px; }
@@ -1916,7 +1966,8 @@
 .bl .gcdl .t { min-width: 0; }
 .bl .gcdl .nm { font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bl .gcdl .sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bl .gcpbp .gcpcol { min-width: 0; }
+.bl .gcpbp .gcpcol { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bl .gcpbp .gcpls { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .bl .gcpbp .gcsum { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--card-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; }
 .bl .gcpbp .gcsum.live { border-color: rgba(239,90,90,.6); }
 .bl .gcpbp .gcsum img.gclogo { width: 28px; height: 28px; }
@@ -1933,7 +1984,7 @@
 .bl .gcpbp .gccolh { padding: 12px 4px 6px; border-bottom: 1px solid var(--line); }
 .bl .gcpbp .gccolh .r { text-align: right; }
 .bl .gcpbp .gcplay { padding: 8px 4px; }
-.bl .gcpbp .gccolh + .gcplay { border-top: 0; }
+.bl .gcpbp .gccolh + .gcplay, .bl .gcpbp .gcpls > .gcplay:first-child { border-top: 0; }
 .bl .gcpbp .gcplay .dd em { display: block; font-style: normal; font-weight: 500; color: var(--ink-3); }
 .bl .gcpbp .gcplay .dsw { min-width: 0; }
 .bl .gcpbp .gcplay .fx { margin-top: 5px; }
@@ -1947,12 +1998,11 @@
 .bl .gcplay .yg .ygw i { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); opacity: 1; }
 /* too narrow for the two side by side: the drives go on top and scroll in their own short box */
 @media (max-width: 1180px) and (min-width: 1001px), (max-width: 760px) {
-  .bl .gcpbp .gccg { grid-template-columns: 1fr; min-height: 0; }
+  .bl .gcpbp .gccg { grid-template-columns: 1fr; min-height: 0; height: auto; }
+  .bl .gcpbp .gcpls { flex: none; max-height: 400px; }
   .bl .gcpbp .gcdcol { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
   .bl .gcpbp .gcdls { position: static; max-height: 200px; }
 }
-.bl .gcmore { font-size: 12px; color: var(--ink-3); padding: 8px 4px 0; border-top: 1px solid var(--line); }
-.bl .gcmore .lnk { background: none; border: 0; padding: 0; font: 700 12px var(--sans); color: var(--teal); cursor: pointer; }
 .bl .gclegend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; font-size: 11px; color: var(--ink-3); }
 .bl .gclegend > span { display: inline-flex; align-items: center; gap: 5px; }
 .bl .gclegend .lk { display: inline-block; width: 14px; height: 8px; border-radius: 4px; }
@@ -2163,6 +2213,13 @@
 .bl table.plog th .lhnm .tdot { flex: none; }
 .bl table.plog td.cell { overflow: hidden; }
 .bl .seg.lseg span.lnm { padding: 0; color: inherit; cursor: inherit; font-size: inherit; }
+/* The filters share the card's width: the team names give way, cut with an ellipsis, so Big swings never runs off the card */
+.bl .card-h .lctl { margin-left: auto; display: flex; gap: 7px; align-items: center; min-width: 0; max-width: 100%; }
+.bl .lctl .seg.lseg { min-width: 0; flex: 0 1 auto; }
+.bl .lctl .seg.lseg > span { flex: none; }
+.bl .lctl .seg.lseg > span.sa, .bl .lctl .seg.lseg > span.sb { flex: 0 1 auto; min-width: 0; }
+.bl .lctl .tog { flex: none; }
+.bl .lctl .seg.lseg .avatar { flex: none; }
 
 /* ── the scoreboard ─────────────────────────────────────────────────────── */
 /* folded Wall: one row of stacked chips; names give way inside narrow chips */
@@ -3025,7 +3082,7 @@
 @media (min-width: 861px) and (max-width: 1599px) {
   .bl .page.matchup.mtabbed .murail .ram span { display: none; }
   .bl .page.matchup.mtabbed .murail .rmt { grid-template-columns: minmax(0, 1fr) auto; } .bl .page.matchup.mtabbed .murail .rmt .avatar { display: none; }
-  .bl .page.matchup.mtabbed .murail .rms { padding-left: 0; } .bl .page.matchup.mtabbed .murail .rwsp { width: 36px; }   /* so "18 LEFT" fits beside the line and the number */
+  .bl .page.matchup.mtabbed .murail .rms, .bl .page.matchup.mtabbed .murail .rmp { padding-left: 0; } .bl .page.matchup.mtabbed .murail .rwsp { width: 36px; }   /* so "18 LEFT" fits beside the line and the number */
 }
 /* narrower, the play log gives up Score now and its column narrows, so Head to head keeps its names */
 @media (min-width: 1121px) and (max-width: 1599px) {
@@ -3046,7 +3103,14 @@
   .bl .page.matchup.mtabbed > .mscard { grid-column: 2; grid-row: 3; } .bl .page.matchup.mtabbed > .mwpcard { grid-column: 3; grid-row: 3; }
   .bl .page.matchup.mtabbed > .mumir { grid-column: 2; grid-row: 4 / span 2; } .bl .page.matchup.mtabbed > .plcard { grid-column: 3; grid-row: 4 / span 2; }
   .bl .page.matchup.mtabbed > .bdgrid { grid-column: 2 / 4; grid-row: 3; }
+  /* a bye week (the user, 2026-12-19): the rail stays; no tabs, so the bye card and the lineup take both columns */
+  .bl .page.matchup.mtabbed.mbye > .mscard { grid-column: 2 / 4; grid-row: 2; } .bl .page.matchup.mtabbed.mbye > .mbylu { grid-column: 2 / 4; grid-row: 3; }
 }
+/* the bye card: where the bye goes, then who could be next under a dashed rule */
+.bl .mbyecard .cap b { color: var(--ink); font-weight: 700; }
+.bl .mbyecard .mbnext { display: grid; gap: 4px; padding-top: 10px; border-top: 1px dashed var(--line-2); font-size: 13px; color: var(--ink-2); }
+.bl .mbyecard .mbnext .k { font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.bl .mbyecard .mbnext b { color: var(--ink); }
 .bl .murail { padding: 0; overflow: hidden; background: var(--bg-2); }
 .bl .murail .ram { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; font: 800 13px var(--sans); color: var(--teal); border-bottom: 1px solid var(--line); cursor: pointer; }
 .bl .murail .ram:hover { background: var(--card); } .bl .murail .ram:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
@@ -3062,6 +3126,13 @@
 .bl .murail .rms { display: flex; align-items: center; gap: 6px; min-height: 18px; font-size: 11px; font-weight: 600; color: var(--ink-3); padding-left: 27px; white-space: nowrap; }
 .bl .murail .rms .rst { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bl .murail .rms .lv { color: var(--red); }
+/* the playoffs (the user, 2026-12-19, picked A): a heading for each bracket with its round under it, seeds before the
+   playoff names, a placement game's label above its pair, a bye one line; you in teal */
+.bl .murail h4 small { display: block; margin-top: 1px; font: 600 11px var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+.bl .murail .rmt .rsd { margin-right: 5px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.bl .murail .rmt.me .nm { color: var(--teal); }
+.bl .murail .rmp { font: 600 11px var(--sans); color: var(--ink-3); padding-left: 27px; }
+.bl .murail .rmg.bye { gap: 1px; padding-block: 6px; }
 /* the game's win-chance line and both chances, at the right of the state line (railOdds) */
 .bl .murail .rwp { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .bl .murail .rwsp { position: relative; flex: none; width: 40px; height: 18px; }
@@ -3243,8 +3314,21 @@
 /* ── the playoff bracket: Standings › Playoffs › As: Bracket ─────────────────────────────────────────
    A column a round, joins (or the RE-SEED rail) between, each team's title chance on the right. A team in a game still
    to play is a radio button: picking a winner moves the chances; the pick is marked with ✓ and words, never colour alone. */
-.bl .pbk-wrap { overflow-x: auto; }
-.bl .pbk { display: grid; column-gap: 0; row-gap: 10px; padding: 6px 2px 4px; min-width: 860px; }
+.bl .pbk-wrap { overflow-x: auto; container: pbk / inline-size; }
+.bl .pbk { display: grid; grid-template-columns: var(--pbcols, var(--pbcw)); column-gap: 0; row-gap: 10px; padding: 6px 2px 4px; }   /* the 24px joins between rounds are the gap */
+/* Narrower cards: the Title goes under the bracket (--pbcols drops its column), then the rounds stack, each one's
+   games side by side. A name needs about 110px; the widths below keep that for 2, 3 and 4 rounds. */
+.bl .pbk > .pbtth { grid-column: var(--pbtc, -2 / -1); grid-row: var(--pbtr, 1); }
+.bl .pbk > .pbttl { grid-column: var(--pbtc, -2 / -1); grid-row: var(--pbtr, 2 / -1); }
+.bl .pbk > .pbkh, .bl .pbk > .pbttl { flex: 1 1 100%; }          /* these only count once the rounds stack */
+.bl .pbk > .pbcell { flex: 0 1 calc(50% - 5px); }
+@container pbk (max-width: 820px) { .bl .pbk.r2 { --pbcols: var(--pbcn); --pbtc: 1 / -1; --pbtr: auto; --pbtu: 1; } }
+@container pbk (max-width: 1100px) { .bl .pbk.r3 { --pbcols: var(--pbcn); --pbtc: 1 / -1; --pbtr: auto; --pbtu: 1; } }
+@container pbk (max-width: 1380px) { .bl .pbk.r4 { --pbcols: var(--pbcn); --pbtc: 1 / -1; --pbtr: auto; --pbtu: 1; } }
+@container pbk (max-width: 560px) { .bl .pbk.r2 { display: flex; flex-wrap: wrap; column-gap: 10px; --pbjoin: none; } }
+@container pbk (max-width: 840px) { .bl .pbk.r3 { display: flex; flex-wrap: wrap; column-gap: 10px; --pbjoin: none; } }
+@container pbk (max-width: 1120px) { .bl .pbk.r4 { display: flex; flex-wrap: wrap; column-gap: 10px; --pbjoin: none; } }
+@container pbk (max-width: 520px) { .bl .pbk > .pbcell { flex-basis: 100%; } }
 .bl .pbkh { font: 700 11px var(--mono); letter-spacing: 0.08em; color: var(--ink-3); text-transform: uppercase; padding-bottom: 2px; border-bottom: 1px solid var(--line); align-self: end; }
 .bl .pbkh small { display: block; font: 600 11px var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink-3); margin-top: 2px; }
 .bl .pbcell { display: flex; align-items: center; min-width: 0; }
@@ -3252,7 +3336,7 @@
 .bl .pbs { display: grid; grid-template-columns: 16px 20px minmax(0, 1fr) auto 40px; align-items: center; gap: 5px; padding: 6px 8px; min-height: 36px; font: 700 13px var(--sans); color: var(--ink); background: none; border: 0; width: 100%; text-align: left; cursor: pointer; }
 .bl .pbs + .pbs, .bl .pbs + .pbcand, .bl .pbcand + .pbs { border-top: 1px solid var(--line); }
 .bl .pbs .pbsd { font: 600 11px var(--mono); color: var(--ink-3); text-align: right; }
-.bl .pbs .pbnm { line-height: 1.2; overflow-wrap: anywhere; }   /* a long name takes a second line, never an ellipsis */
+.bl .pbs .pbnm { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }   /* a long name wraps between words, never inside one; a word wider than the box ends in an ellipsis (the full name is on hover) */
 .bl .pbs.me .pbnm { color: var(--teal); }
 .bl .pbs .pbpj, .bl .pbs .pbpt { font: 600 11px var(--mono); color: var(--ink-3); white-space: nowrap; }
 .bl .pbs .pbpt { color: var(--ink-2); }
@@ -3274,22 +3358,26 @@
 .bl .pbchamp .pbcrow { display: grid; grid-template-columns: 16px 20px minmax(0, 1fr); align-items: center; gap: 6px; margin-top: 5px; font: 800 14px var(--sans); color: var(--ink); }
 .bl .pbchamp .pbcrow .pbsd { font: 600 11px var(--mono); color: var(--ink-3); text-align: right; }
 .bl .pbchamp .pbcrow .avatar.sm { width: 20px; height: 20px; }
-.bl .pbchamp .pbcrow .pbnm { line-height: 1.2; overflow-wrap: anywhere; }
+.bl .pbchamp .pbcrow .pbnm { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
 .bl .pbchamp.me .pbcrow .pbnm { color: var(--teal); }
 .bl .pbbye { font: 600 11px var(--mono); color: var(--ink-3); padding: 4px 9px 6px 29px; border-top: 1px dashed var(--line-2); }
 .bl .pbcand { padding: 6px 9px 7px; display: grid; gap: 4px; }
 .bl .pbcand .pbq { font: 600 11.5px var(--sans); color: var(--ink-3); }
 .bl .pbwhy { font: 600 11.5px var(--sans); color: var(--ink-3); padding: 4px 9px 6px; border-top: 1px dashed var(--line-2); }
-.bl .pbrail { position: relative; display: flex; align-items: center; justify-content: center; }
+.bl .pbrail { position: relative; display: var(--pbjoin, flex); align-items: center; justify-content: center; }
 .bl .pbrail::before { content: ''; position: absolute; top: 6px; bottom: 6px; left: 50%; border-left: 1px dashed var(--line-2); }
 .bl .pbrail span { position: relative; writing-mode: vertical-rl; transform: rotate(180deg); font: 700 11px var(--mono); letter-spacing: 0.12em; color: var(--ink-2); background: var(--card); padding: 8px 0; }
-.bl .pbjn { position: relative; }
+.bl .pbjn { position: relative; display: var(--pbjoin, block); }
 .bl .pbjn i { position: absolute; left: 0; width: 50%; top: 25%; bottom: 25%; border: 1px solid var(--line-2); border-left: 0; border-radius: 0 6px 6px 0; }
 .bl .pbjn b { position: absolute; left: 50%; right: 0; top: 50%; border-top: 1px solid var(--line-2); }
 .bl .pbttl { padding-left: 18px; display: grid; align-content: center; gap: 7px; min-width: 0; }
+@container style(--pbtu: 1) { .bl .pbttl { padding-left: 0; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); column-gap: 28px; align-content: start; }
+    .bl .pbttl > .pbchamp { grid-column: 1 / -1; justify-self: start; min-width: min(100%, 280px); } .bl .pbttl > .dim { grid-column: 1 / -1; }
+    .bl .pbk > .pbtth { margin-top: 8px; } }
+@container style(--pbjoin: none) { .bl .pbk > .pbkh:not(:first-child) { margin-top: 8px; } }   /* stacked: a little air above each round */
 .bl .pbtr { display: grid; grid-template-columns: 16px minmax(0, 1fr) 44px; align-items: center; column-gap: 7px; row-gap: 3px; font: 700 12.5px var(--sans); }
 .bl .pbtr .pbsd { font: 600 11px var(--mono); color: var(--ink-3); text-align: right; }
-.bl .pbtr .pbnm { line-height: 1.2; overflow-wrap: anywhere; }
+.bl .pbtr .pbnm { line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
 .bl .pbtr.me .pbnm { color: var(--teal); }
 .bl .pbtr .pbpc { grid-row: 1 / 3; grid-column: 3; font: 700 12.5px var(--mono); text-align: right; }
 .bl .pbtr .pbbar { grid-column: 2; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
